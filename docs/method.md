@@ -1,7 +1,12 @@
 # whole_body_posture_optimization in detail
 
 Equation numbers refer to the RAAD 2019 paper. "Thesis" refers to Sec. 5.1 of M. Oehler's
-dissertation, whose flipper objective this implementation follows.
+dissertation, whose flipper objective this implementation follows
+([tuprints.ulb.tu-darmstadt.de/28990](https://tuprints.ulb.tu-darmstadt.de/28990)).
+
+The repository holds three packages. `whole_body_posture_optimization` is the posture optimizer
+library with offline demo nodes. `whole_body_planning_server` plans and executes paths.
+`whole_body_planning_plotting_utils` logs optimizer data to CSV.
 
 ## Method
 
@@ -10,9 +15,10 @@ dissertation, whose flipper objective this implementation follows.
    at `path_sampling_resolution` with `Pathsmoother3D`. Each pose gives x, y and yaw. Height, roll
    and pitch come from the terrain.
 2. **Start pose.** Each waypoint's pose prediction starts with the roll and pitch of the previous
-   waypoint's result. The start is then raised so that each of the `surface_columns` (x, y pairs in
-   the base frame under the main tracks) stands on the highest surface under it, searched from
-   `max_step_up` above to `max_step_down` below.
+   waypoint's result. The start is then raised by the largest gap so that none of the
+   `surface_columns` (x, y pairs in the base frame under the main tracks) lies below the highest
+   surface under it, searched from `max_step_up` above to `max_step_down` below. The raise never
+   lowers the pose.
 3. **Pose prediction.** `sdf_contact_estimation` settles the robot on the ESDF for a flipper posture
    and returns the pose, the contact points with their surface areas and normals, the support
    polygon and the force-angle stability of each polygon edge.
@@ -22,15 +28,15 @@ dissertation, whose flipper objective this implementation follows.
    wins. A posture whose prediction fails, whose robot falls over or whose settled pose moves more
    than `max_position_deviation` in x and y from the request costs the largest double. The cost of a
    settled posture is the weighted sum of
-   * stability (Eq. 2 and 3, thesis Eq. 5.3): w(β) = a exp(b β + c) per support polygon edge, with
+   * stability (Eq. 2 and 3, thesis Eq. 5.3 and 5.4): w(β) = a exp(b β + c) per support polygon edge, with
      β capped at `stability_nominal_value`, combined by a soft maximum,
    * traction (thesis Eq. 5.10): minus the track contact area weighted by the normal's z, capped at
-     `track_contact_nominal_value`,
+     `track_contact_nominal_value`, skipping contacts without a normal,
    * chassis contact (thesis Eq. 5.14): the contact area of chassis and fragile links,
    * turning resistance (thesis Eq. 5.13): the yaw change since the previous waypoint times the
      area weighted mean of x² / |(x, y)| over the contacts in the base frame,
    * roll: the squared chassis roll,
-   * movement (Eq. 4 and 5, thesis Eq. 5.5): a soft maximum over the joints of the Lorentzian of the
+   * movement (Eq. 4 and 5, thesis Eq. 5.5 and 5.6): a soft maximum over the joints of the Lorentzian of the
      change from the previous posture,
    * impact (thesis Eq. 5.15): the pitch towards the ground since the previous waypoint when the new
      centre of mass lies outside the previous support polygon,
@@ -44,8 +50,8 @@ dissertation, whose flipper objective this implementation follows.
    result.
 6. **Feasibility.** A waypoint fails when every evaluated posture failed ("infeasible"), when the
    settled pose lies more than 0.1 m below the lowest surface under the surface columns while every
-   column found one ("fell through"), when its stability is at most `stability_limit` ("unstable") or when it has no
-   support polygon ("no posture").
+   column found one ("fell through"), when its stability is at most `stability_limit` ("unstable")
+   or when it has no support polygon ("no posture").
 7. **Trajectory.** The postures are joined by linear joint interpolation (`trajectory_planner:
    linear`) and the base pose is interpolated linearly and by slerp. A copy of MoveIt's iterative
    spline parameterization times the trajectory at the joint limits and at `max_base_velocity` and
@@ -58,15 +64,34 @@ dissertation, whose flipper objective this implementation follows.
 and waits until the robot is within `planning_horizon` of it. Once the trajectory holds 4 waypoints
 and `minimum_path_length` of travel, the server sends it, starting 0.1 s from now. Each further
 waypoint is appended and timed together with the 2 timed waypoints before it, and the whole
-trajectory is sent again, which replaces the running goals. When the robot has reached the end of the sent part
-before the next one is ready, the start time is shifted so that the waiting waypoint is now. With
-`continuous_planning` false the server plans the path up to `planning_horizon` in one go and sends
-it.
+trajectory is sent again, which replaces the running goals. When the robot has reached the end of
+the sent part before the next one is ready, the start time is shifted so that the waiting waypoint
+is now. With `continuous_planning` false the server plans the path up to `planning_horizon` in one
+go and sends it.
+
+**Path topic.** A `nav_msgs/Path` on `simple_path_goal` is planned like a goal with
+`continuous_planning` false, without an action goal.
+
+## Launch
+
+`whole_body_planning_server/launch/wbpo.launch.py` takes `params_file` (default
+`config/athena.yaml`), `overlays` (parameter files applied after it, for MARV `config/marv.yaml`),
+`srdf_file`, `shape_config` (see [Robot configuration](#requirements)), `esdf_topic` and
+`use_sim_time`.
+
+The demos need packages outside the rosinstall.
+`whole_body_planning_server/launch/athena_sim_demo.launch.yaml` and
+`athena_sim_rolling_demo.launch.yaml` run the server on the Athena Gazebo simulation and read
+the voxblox config of `sdf_dp_flipper_planner`.
+`whole_body_posture_optimization/launch/athena_path_demo.launch.yaml` and
+`athena_manual_demo.launch.yaml` optimize postures offline on test terrains of
+`sdf_contact_estimation`. They need `athena_description`, `sdf_contact_estimation_demo` and
+`sdf_dp_flipper_planner`, the manual demo also `interactive_marker_pose_server`.
 
 ## Requirements
 
 **Frames.** The path's frame is the planning frame. TF must give `base_frame` in it. The ESDF must be
-in the same frame. The SRDF's `world_virtual_joint` connects the planning frame to the robot.
+in the same frame, set by the voxblox key `world_frame`. The SRDF's `world_virtual_joint` connects the planning frame to the robot.
 
 **ESDF.** A voxblox ESDF layer on `esdf_map_in` with `tsdf_voxel_size` and `tsdf_voxels_per_side`
 of the map. The server waits for the first layer before it plans. Each message updates the map, and
@@ -111,6 +136,7 @@ yet. Otherwise it stops and plans the new path from the robot.
 the robot drives the sent part, and for `retry_time` after that part ends. The goal is then aborted.
 
 **Aborts.** The goal aborts and both controllers stop with the status
+* `no plan`: the plan of the whole path failed, with `continuous_planning` false,
 * `no posture`, `infeasible`, `fell through`, `unstable`: the waypoint failed, see
   [Method](#method) step 6,
 * `no trajectory`, `no timing`: interpolation or timing failed,
@@ -176,7 +202,7 @@ the MoveIt node. `config/marv.yaml` overlays it for MARV.
 | `retry_time` | s | 10.0 | Retry an infeasible waypoint this long after the sent part ends |
 | `joint_trajectory_action` | | `flipper_trajectory_controller/follow_joint_trajectory` (default) | Flipper controller action |
 | `publish_markers` | | `true` (default) | Build and publish `~/markers` |
-| `surface_columns` | m | 6 pairs at x ±0.25, 0 and y ±0.105 | Columns of the start height search |
+| `surface_columns` | m | 6 pairs at x ±0.25, 0 and y ±0.105, MARV 4 pairs at the pivots, x ±0.256, y ±0.248 | Columns of the start height search |
 | `max_step_up`, `max_step_down` | m | 0.3, 0.5 | Search range of the surface columns |
 | `default_joint_state` | rad | 1.5708 (stowed), MARV -0.5 | Posture of a waypoint without previous waypoint |
 | `joint_limits.<joint>` | rad | [-1.24, 1.5708], MARV [-1.22, 1.22] | Overrides the URDF limits |
@@ -195,7 +221,7 @@ the MoveIt node. `config/marv.yaml` overlays it for MARV.
 | `arm_optimization.enabled` | | `false` | Arm phase |
 
 `sdf_contact_estimation` reads `max_iterations` 5, `iteration_contact_threshold` 0.025,
-`final_contact_threshold` 0.05, `chassis_contact_threshold` 0.025 and `convexity_threshold` 0.2 from
+`final_contact_threshold` 0.05, `chassis_contact_threshold` 0.025 (MARV 0.05) and `convexity_threshold` 0.2 from
 the same file. The ESDF node reads the voxblox keys, `esdf_max_distance_m` 2.0 and
 `layer_queue_size` 100 among them.
 
@@ -204,7 +230,7 @@ Cost parameters, under `flipper_optimization.cost_parameters`:
 | Key | Athena | Meaning |
 | --- | --- | --- |
 | `stability_weight` | 5.0 | Stability term weight |
-| `stability_exp_parameters_a`, `_b`, `_c` | 14.0, -2.6, 0.3 | w(β) = a exp(b β + c), Table 1 |
+| `stability_exp_parameters_a`, `_b`, `_c` | 14.0, -2.6, 0.3 | w(β) = a exp(b β + c), Table 1, thesis Eq. 5.3 and 5.4 |
 | `stability_nominal_value` | 2.0 | Cap of β, 0 is no cap |
 | `stability_temperature` | 0.01 | Soft maximum over the edges, 0 is the weakest edge, inf the mean |
 | `track_contact_weight` | 8.0 | Traction term weight |
@@ -220,7 +246,7 @@ Cost parameters, under `flipper_optimization.cost_parameters`:
 | `symmetry_weight` | 0.5 | Symmetry term weight |
 | `max_position_deviation` | 0.1 | m, largest x, y move of the settled pose, 0 is off |
 | `position_deviation_weight` | 0.0 | Position deviation term weight |
-| `support_area_weight` | 0.0 | Support area reward of Eq. 9 |
+| `support_area_weight` | 0.0 | Support area reward of Eq. 9, as twice the signed shoelace area of the polygon |
 | `regularization_weight` | 0.0 (default) | Pull towards a given solution. The server passes none |
 | `num_pose_x_samples` | 1 | Pose samples along x for the CVaR, 1 is off |
 | `sample_step_pose_x`, `pose_x_sigma`, `risk_level` | 0.01, 0.03, 0.8 | Spacing in m, σ in m and level α of the CVaR samples |
@@ -234,12 +260,16 @@ should sample every link that can touch the ground.
 
 * **Flipper objective.** The objective is the multi-objective cost of the thesis instead of Eq. 9.
   The flipper phase optimizes stability directly, so the support area reward of Eq. 9 is off.
+* **Stability weight.** Eq. 3 prints w(x) = a e^(−bx+c). The code uses a exp(b β + c) with
+  Table 1's b = −2.6, so the cost falls with β.
 * **Stability.** β is capped at `stability_nominal_value`, so postures above it differ only in
   the other terms. The edges are combined by a soft maximum with `stability_temperature` instead of the
   mean of Eq. 2. 0.01 weighs the weakest edge, which decides a tip over.
 * **Movement.** A soft maximum with `movement_temperature` replaces the sum of Eq. 4 and the maximum
   of thesis Eq. 5.5. 0.05 is close to the maximum.
 * **Roll.** The roll term is the squared roll φ² instead of φ of thesis Eq. 5.16.
+* **Turning resistance.** The sum runs over all contacts, chassis contacts included, instead of the
+  track patches of thesis Eq. 5.12.
 * **Traction.** The track contact area is capped at `track_contact_nominal_value`. A track contact
   whose normal points down (z below -0.5) or sideways (more than 0.7 along the base y axis) counts
   as chassis contact, since it is a flipper under a plate or a block beside a track.
@@ -281,8 +311,6 @@ should sample every link that can touch the ground.
   slice is planned and the goal does not end.
 * **Static plan.** The plan does not react to slip or a deviating robot. The deviation watchdog is
   off on Athena.
-* **Turning resistance.** The sum runs over all contacts, chassis contacts included, instead of the
-  track patches of thesis Eq. 5.12.
 * **Arm.** The arm phase is not tested on a robot of the benchmark.
 * **Combined optimization.** `optimization_type: combined` has no effect. `src/combined` is ROS 1
   code and is not built.
@@ -290,10 +318,8 @@ should sample every link that can touch the ground.
 ## Compute
 
 A waypoint is due every 0.67 s at `path_sampling_resolution` 0.2 m and `max_base_velocity`
-0.3 m/s. On the development machine in the benchmark's arenas with Athena and ground truth maps,
-a flipper optimization takes 96 ms on average, 180 ms at the 95th percentile and at most 325 ms
-over 6095 waypoints, with up to eight simulations running in parallel. Offline on one core, a
-waypoint on the l1 stairs takes 51 ms on average and at most 122 ms: 4 ms terrain fill, 47 ms
-posture optimization and 0.1 ms trajectory. The terrain fill copies the whole ESDF layer, so its
+0.3 m/s. Offline on one core of the development machine, a waypoint on a stair arena with Athena
+takes 51 ms on average and at most 122 ms: 4 ms terrain fill, 47 ms posture optimization and
+0.1 ms trajectory. Next to a running simulation the times roughly double. The terrain fill copies the whole ESDF layer, so its
 time grows with the map. About 75 % of the cycle is the ESDF interpolation of the pose prediction
 in `sdf_contact_estimation`. The server logs the time of every flipper optimization.

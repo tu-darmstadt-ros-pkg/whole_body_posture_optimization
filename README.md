@@ -10,13 +10,8 @@ implements the whole-body planner of:
 > Advances in Service and Industrial Robotics (RAAD 2019), Springer, 2020, pp. 250-258.
 > [doi:10.1007/978-3-030-19648-6_29](https://doi.org/10.1007/978-3-030-19648-6_29)
 
-The flipper objective follows the multi-objective cost of M. Oehler's dissertation *An Integrated
-Whole-Body Planning Framework for Locomotion in Challenging Terrain with Different Types of Tracked
-Robots*, TU Darmstadt, 2024, Sec. 5.1.
-
-The repository holds three packages. `whole_body_posture_optimization` is the posture optimizer
-library with offline demo nodes. `whole_body_planning_server` plans and executes paths as a
-`nav2_msgs/action/FollowPath` server. `whole_body_planning_plotting_utils` logs optimizer data to CSV.
+The flipper cost follows Sec. 5.1 of M. Oehler's
+[dissertation](https://tuprints.ulb.tu-darmstadt.de/28990) (TU Darmstadt, 2024).
 
 ## How it works
 
@@ -35,9 +30,7 @@ deviation from the paper.
 ## Install
 
 The packages need ROS 2 Jazzy and MoveIt 2. `whole_body_optimization.rosinstall` lists the source
-dependencies: `sdf_contact_estimation`, `hector_pose_prediction_interface`, `hector_math`,
-`hector_stability_metrics`, `ad_kinematics`, `ceres_nlopt_wrapper`, `voxblox_ros2` and
-`eigen_checks`. rosdep installs Ceres, NLopt and the rest.
+dependencies, rosdep installs the rest.
 
 ```bash
 cd ~/ros2_ws/src
@@ -54,16 +47,12 @@ colcon test --packages-select whole_body_posture_optimization whole_body_plannin
 The server needs the robot's URDF on `robot_description`, a voxblox ESDF layer, TF from the path's
 frame to `base_frame`, a `FollowJointTrajectory` controller for the flippers and a nav2 `FollowPath`
 server on `/controller/follow_path` that drives timed paths. `launch/wbpo.launch.py` starts it with
-the Athena configuration and the SRDF publisher:
+the Athena configuration and the SRDF publisher. [Launch](docs/method.md#launch) lists its arguments
+and the demos.
 
 ```bash
 ros2 launch whole_body_planning_server wbpo.launch.py esdf_topic:=/esdf_map use_sim_time:=true
 ```
-
-The launch arguments are `params_file` (default `config/athena.yaml`), `overlays` (parameter files
-applied after it, for MARV `config/marv.yaml`), `srdf_file`, `shape_config` (collision sampling of the
-robot, see [Robot configuration](docs/method.md#robot-configuration)), `esdf_topic` and
-`use_sim_time`.
 
 Send a path. The server times it itself:
 
@@ -72,12 +61,6 @@ ros2 action send_goal /follow_path nav2_msgs/action/FollowPath "{path: {header: 
   poses: [{pose: {position: {x: 0.0, y: 0.0}, orientation: {w: 1.0}}},
           {pose: {position: {x: 3.0, y: 0.0}, orientation: {w: 1.0}}}]}}"
 ```
-
-`whole_body_planning_server/launch/athena_sim_demo.launch.yaml` and
-`athena_sim_rolling_demo.launch.yaml` run the server on the Athena Gazebo simulation.
-`whole_body_posture_optimization/launch/athena_path_demo.launch.yaml` and
-`athena_manual_demo.launch.yaml` optimize postures offline on test terrains of
-`sdf_contact_estimation`.
 
 | Interface | Type | Details |
 | --- | --- | --- |
