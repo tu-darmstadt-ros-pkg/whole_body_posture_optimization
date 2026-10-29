@@ -28,16 +28,16 @@ library with offline demo nodes. `whole_body_planning_server` plans and executes
    wins. A posture whose prediction fails, whose robot falls over or whose settled pose moves more
    than `max_position_deviation` in x and y from the request costs the largest double. The cost of a
    settled posture is the weighted sum of
-   * stability (Eq. 2 and 3, thesis Eq. 5.3 and 5.4): w(β) = a exp(b β + c) per support polygon edge, with
-     β capped at `stability_nominal_value`, combined by a soft maximum,
+   * stability (Eq. 2 and 3, thesis Eq. 5.3 and 5.4): w(β) = a exp(b β + c) per support polygon
+     edge, with β capped at `stability_nominal_value`, combined by a soft maximum,
    * traction (thesis Eq. 5.10): minus the track contact area weighted by the normal's z, capped at
      `track_contact_nominal_value`, skipping contacts without a normal,
    * chassis contact (thesis Eq. 5.14): the contact area of chassis and fragile links,
-   * turning resistance (thesis Eq. 5.13): the yaw change since the previous waypoint times the
-     area weighted mean of x² / |(x, y)| over the contacts in the base frame,
+   * turning resistance (thesis Eq. 5.13): the yaw change since the previous waypoint times the area
+     weighted mean of x² / |(x, y)| over the contacts in the base frame,
    * roll: the squared chassis roll,
-   * movement (Eq. 4 and 5, thesis Eq. 5.5 and 5.6): a soft maximum over the joints of the Lorentzian of the
-     change from the previous posture,
+   * movement (Eq. 4 and 5, thesis Eq. 5.5 and 5.6): a soft maximum over the joints of the
+     Lorentzian of the change from the previous posture,
    * impact (thesis Eq. 5.15): the pitch towards the ground since the previous waypoint when the new
      centre of mass lies outside the previous support polygon,
    * transition (thesis Eq. 5.17): how far the previous centre of mass lies outside the new support
@@ -60,59 +60,44 @@ library with offline demo nodes. `whole_body_planning_server` plans and executes
    poses, densified to 0.05 m on a cubic Hermite curve and stamped from the trajectory's start time,
    go to `/controller/follow_path`.
 
-**Continuous planning.** With `continuous_planning` true the server plans one waypoint at a time
-and waits until the robot is within `planning_horizon` of it. Once the trajectory holds 4 waypoints
-and `minimum_path_length` of travel, the server sends it, starting 0.1 s from now. Each further
-waypoint is appended and timed together with the 2 timed waypoints before it, and the whole
-trajectory is sent again, which replaces the running goals. When the robot has reached the end of
-the sent part before the next one is ready, the start time is shifted so that the waiting waypoint
-is now. With `continuous_planning` false the server plans the path up to `planning_horizon` in one
-go and sends it.
+**Continuous planning.** With `continuous_planning` true the server plans one waypoint at a time and
+waits until the robot is within `planning_horizon` of it. Once the trajectory holds 4 waypoints and
+`minimum_path_length` of travel, the server sends it, starting 0.1 s from now. Each further waypoint
+is appended and timed together with the 2 timed waypoints before it, and the whole trajectory is
+sent again, which replaces the running goals. When the robot has reached the end of the sent part
+before the next one is ready, the start time is shifted so that the waiting waypoint is now. With
+`continuous_planning` false the server plans the path up to `planning_horizon` in one go and sends
+it.
 
 **Path topic.** A `nav_msgs/Path` on `simple_path_goal` is planned like a goal with
 `continuous_planning` false, without an action goal.
 
-## Launch
-
-`whole_body_planning_server/launch/wbpo.launch.py` takes `params_file` (default
-`config/athena.yaml`), `overlays` (parameter files applied after it, for MARV `config/marv.yaml`),
-`srdf_file`, `shape_config` (see [Robot configuration](#requirements)), `esdf_topic` and
-`use_sim_time`.
-
-The demos need packages outside the rosinstall.
-`whole_body_planning_server/launch/athena_sim_demo.launch.yaml` and
-`athena_sim_rolling_demo.launch.yaml` run the server on the Athena Gazebo simulation and read
-the voxblox config of `sdf_dp_flipper_planner`.
-`whole_body_posture_optimization/launch/athena_path_demo.launch.yaml` and
-`athena_manual_demo.launch.yaml` optimize postures offline on test terrains of
-`sdf_contact_estimation`. They need `athena_description`, `sdf_contact_estimation_demo` and
-`sdf_dp_flipper_planner`, the manual demo also `interactive_marker_pose_server`.
-
 ## Requirements
 
-**Frames.** The path's frame is the planning frame. TF must give `base_frame` in it. The ESDF must be
-in the same frame, set by the voxblox key `world_frame`. The SRDF's `world_virtual_joint` connects the planning frame to the robot.
+**Frames.** The path's frame is the planning frame. TF must give `base_frame` in it. The ESDF must
+be in the same frame, set by the voxblox key `world_frame`. The SRDF's `world_virtual_joint`
+connects the planning frame to the robot.
 
-**ESDF.** A voxblox ESDF layer on `esdf_map_in` with `tsdf_voxel_size` and `tsdf_voxels_per_side`
-of the map. The server waits for the first layer before it plans. Each message updates the map, and
-the server reads it at 10 Hz between solves.
+**ESDF.** A voxblox ESDF layer on `esdf_map_in` with `tsdf_voxel_size` and `tsdf_voxels_per_side` of
+the map. The server waits for the first layer before it plans. Each message updates the map, and the
+server reads it at 10 Hz between solves.
 
 **Robot model.** The URDF on `robot_description` and an SRDF on `robot_description_semantic` with
 the floating `world_virtual_joint`, a group of the optimized joints (`complete_robot_group`) and the
-same group with the virtual joint (`complete_robot_with_world_group`). `srdf_with_world_publisher.py`
-publishes `srdf_file` with `flipper_group_with_world` added.
+same group with the virtual joint (`complete_robot_with_world_group`).
+`srdf_with_world_publisher.py` publishes `srdf_file` with `flipper_group_with_world` added.
 
 **Robot configuration.** `shape_config` lists the sampled collision shapes of the robot for
 `sdf_contact_estimation`: chassis as `body`, main tracks as `main_track` and flippers as `track`.
-`config/athena_shape_config.yaml` and `config/marv_shape_config.yaml` cover Athena and MARV. A flipper
-angle of 0 points the flipper along the chassis. The sign and range come from the URDF and
+`config/athena_shape_config.yaml` and `config/marv_shape_config.yaml` cover Athena and MARV. A
+flipper angle of 0 points the flipper along the chassis. The sign and range come from the URDF and
 `joint_limits`.
 
 **Joint states.** `/joint_states` gives the flipper positions of the start state.
 
 **Controllers.** A `FollowJointTrajectory` server on `joint_trajectory_action` that accepts the
-optimized joints, and a nav2 `FollowPath` server on `/controller/follow_path` that follows a path
-in time by its stamps. The server checks only the joint controller before it sends.
+optimized joints, and a nav2 `FollowPath` server on `/controller/follow_path` that follows a path in
+time by its stamps. The server checks only the joint controller before it sends.
 
 **Path.** At least one pose. With continuous planning, a path with fewer than 4 poses after
 resampling is sent to the follower directly, timed at the base limits.
@@ -128,24 +113,24 @@ waypoint.
 **Cancel.** Cancelling stops both controllers and clears the markers.
 
 **New goal.** A new goal preempts the running one, which is aborted. With continuous planning the
-server stitches the new path onto the running one when both leave the planning horizon around
-the robot within `path_stitching_tolerance` of each other and the last waypoint is not planned
-yet. Otherwise it stops and plans the new path from the robot.
+server stitches the new path onto the running one when both leave the planning horizon around the
+robot within `path_stitching_tolerance` of each other and the last waypoint is not planned yet.
+Otherwise it stops and plans the new path from the robot.
 
 **Infeasible waypoints.** An infeasible waypoint is retried every 0.5 s with the newest map while
 the robot drives the sent part, and for `retry_time` after that part ends. The goal is then aborted.
 
 **Aborts.** The goal aborts and both controllers stop with the status
 * `no plan`: the plan of the whole path failed, with `continuous_planning` false,
-* `no posture`, `infeasible`, `fell through`, `unstable`: the waypoint failed, see
-  [Method](#method) step 6,
+* `no posture`, `infeasible`, `fell through`, `unstable`: the waypoint failed, see [Method](#method)
+  step 6,
 * `no trajectory`, `no timing`: interpolation or timing failed,
 * `no controller`: no joint trajectory controller is up,
 * `too slow`: the extended trajectory would end in the past,
 * `exec failed`: a controller rejected its goal,
 * `follow failed`: the follower did not succeed,
-* `deviation`: the robot left `execution_position_tolerance` or
-  `execution_orientation_tolerance` of the planned pose, both 0 (off) on Athena.
+* `deviation`: the robot left `execution_position_tolerance` or `execution_orientation_tolerance` of
+  the planned pose, both 0 (off) on Athena.
 
 **Disabled.** With `enabled` false the server sends the path timed at the base limits without
 whole-body plan.
@@ -179,6 +164,20 @@ The server also publishes `preprocessed_path` and `goal_path` (`nav_msgs/Path`),
 `execution/position_deviation` and `execution/orientation_deviation`.
 
 ## Configuration
+
+**Launch.** `whole_body_planning_server/launch/wbpo.launch.py` takes `params_file` (default
+`config/athena.yaml`), `overlays` (parameter files applied after it, for MARV `config/marv.yaml`),
+`srdf_file`, `shape_config` (see [Robot configuration](#requirements)), `esdf_topic` and
+`use_sim_time`.
+
+**Demos.** The demos need packages outside the rosinstall.
+`whole_body_planning_server/launch/athena_sim_demo.launch.yaml` and
+`athena_sim_rolling_demo.launch.yaml` run the server on the Athena Gazebo simulation and read the
+voxblox config of `sdf_dp_flipper_planner`.
+`whole_body_posture_optimization/launch/athena_path_demo.launch.yaml` and
+`athena_manual_demo.launch.yaml` optimize postures offline on test terrains of
+`sdf_contact_estimation`. They need `athena_description`, `sdf_contact_estimation_demo` and
+`sdf_dp_flipper_planner`, the manual demo also `interactive_marker_pose_server`.
 
 `config/athena.yaml` holds every node of the server process: the server, its voxblox ESDF node and
 the MoveIt node. `config/marv.yaml` overlays it for MARV.
@@ -221,9 +220,9 @@ the MoveIt node. `config/marv.yaml` overlays it for MARV.
 | `arm_optimization.enabled` | | `false` | Arm phase |
 
 `sdf_contact_estimation` reads `max_iterations` 5, `iteration_contact_threshold` 0.025,
-`final_contact_threshold` 0.05, `chassis_contact_threshold` 0.025 (MARV 0.05) and `convexity_threshold` 0.2 from
-the same file. The ESDF node reads the voxblox keys, `esdf_max_distance_m` 2.0 and
-`layer_queue_size` 100 among them.
+`final_contact_threshold` 0.05, `chassis_contact_threshold` 0.025 (MARV 0.05) and
+`convexity_threshold` 0.2 from the same file. The ESDF node reads the voxblox keys,
+`esdf_max_distance_m` 2.0 and `layer_queue_size` 100 among them.
 
 Cost parameters, under `flipper_optimization.cost_parameters`:
 
@@ -251,19 +250,19 @@ Cost parameters, under `flipper_optimization.cost_parameters`:
 | `num_pose_x_samples` | 1 | Pose samples along x for the CVaR, 1 is off |
 | `sample_step_pose_x`, `pose_x_sigma`, `risk_level` | 0.01, 0.03, 0.8 | Spacing in m, σ in m and level α of the CVaR samples |
 
-On a new robot, take `joint_limits` from the flipper range the controller allows, `max_base_velocity`
-and `max_base_yaw_velocity` from what the follower drives, `surface_columns` under the parts the
-robot rests on and `default_joint_state` from its usual driving posture. The shape configuration
-should sample every link that can touch the ground.
+On a new robot, take `joint_limits` from the flipper range the controller allows,
+`max_base_velocity` and `max_base_yaw_velocity` from what the follower drives, `surface_columns`
+under the parts the robot rests on and `default_joint_state` from its usual driving posture. The
+shape configuration should sample every link that can touch the ground.
 
 ## Modifications from the paper
 
 * **Flipper objective.** The objective is the multi-objective cost of the thesis instead of Eq. 9.
   The flipper phase optimizes stability directly, so the support area reward of Eq. 9 is off.
-* **Stability weight.** Eq. 3 prints w(x) = a e^(−bx+c). The code uses a exp(b β + c) with
-  Table 1's b = −2.6, so the cost falls with β.
-* **Stability.** β is capped at `stability_nominal_value`, so postures above it differ only in
-  the other terms. The edges are combined by a soft maximum with `stability_temperature` instead of the
+* **Stability weight.** Eq. 3 prints w(x) = a e^(−bx+c). The code uses a exp(b β + c) with Table 1's
+  b = −2.6, so the cost falls with β.
+* **Stability.** β is capped at `stability_nominal_value`, so postures above it differ only in the
+  other terms. The edges are combined by a soft maximum with `stability_temperature` instead of the
   mean of Eq. 2. 0.01 weighs the weakest edge, which decides a tip over.
 * **Movement.** A soft maximum with `movement_temperature` replaces the sum of Eq. 4 and the maximum
   of thesis Eq. 5.5. 0.05 is close to the maximum.
@@ -287,8 +286,8 @@ should sample every link that can touch the ground.
   the highest surface under the surface columns. A level start settles perched on a thin block, and
   a start below a thin plate falls through an open stair.
 * **Fell through.** A settled pose more than 0.1 m below every surface column's surface fails.
-* **Terrain fill.** With `terrain_fill` the server fills unobserved ESDF voxels around the robot on a
-  copy of the map before each solve, so unknown space does not read as a drop. The corridor runs
+* **Terrain fill.** With `terrain_fill` the server fills unobserved ESDF voxels around the robot on
+  a copy of the map before each solve, so unknown space does not read as a drop. The corridor runs
   0.6 m behind to 2.5 m ahead and 0.6 m to each side, from 1.0 m below to 1.2 m above the base.
   Unobserved voxels of a column with an observed surface get the distance to that surface. Columns
   under the 0.8 m by 0.7 m footprint without a surface get the footprint plane. Fully unknown
@@ -311,15 +310,15 @@ should sample every link that can touch the ground.
   slice is planned and the goal does not end.
 * **Static plan.** The plan does not react to slip or a deviating robot. The deviation watchdog is
   off on Athena.
-* **Arm.** The arm phase is not tested on a robot of the benchmark.
+* **Arm.** The arm phase is untested, since Athena and MARV have no arm.
 * **Combined optimization.** `optimization_type: combined` has no effect. `src/combined` is ROS 1
   code and is not built.
 
 ## Compute
 
-A waypoint is due every 0.67 s at `path_sampling_resolution` 0.2 m and `max_base_velocity`
-0.3 m/s. Offline on one core of the development machine, a waypoint on a stair arena with Athena
-takes 51 ms on average and at most 122 ms: 4 ms terrain fill, 47 ms posture optimization and
-0.1 ms trajectory. Next to a running simulation the times roughly double. The terrain fill copies the whole ESDF layer, so its
-time grows with the map. About 75 % of the cycle is the ESDF interpolation of the pose prediction
-in `sdf_contact_estimation`. The server logs the time of every flipper optimization.
+A waypoint is due every 0.67 s at `path_sampling_resolution` 0.2 m and `max_base_velocity` 0.3 m/s.
+Offline on one core of an AMD Ryzen 9 9950X, a waypoint on a stair arena with Athena takes 51 ms on
+average and at most 122 ms: 4 ms terrain fill, 47 ms posture optimization and 0.1 ms trajectory.
+Next to a running simulation the times roughly double. The terrain fill copies the whole ESDF layer,
+so its time grows with the map. About 75 % of the cycle is the ESDF interpolation of the pose
+prediction in `sdf_contact_estimation`. The server logs the time of every flipper optimization.
