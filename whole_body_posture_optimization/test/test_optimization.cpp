@@ -501,7 +501,7 @@ TEST(WholeBodyPostureOptimization, timingKeepsTheBaseBelowMaxBaseVelocity) {
     auto state = std::make_shared<moveit::core::RobotState>(optimization.getRobotModel()->getMoveitRobotModel());
     state->setToDefaultValues();
     Eigen::Isometry3d pose = Eigen::Isometry3d::Identity();
-    pose.translation().x() = i / 3.0;
+    pose.translation() = Eigen::Vector3d(5.0, i / 3.0, 0.0);
     state->setJointPositions("world_virtual_joint", pose);
     state->update();
     results[i].result_state = state;
@@ -510,9 +510,11 @@ TEST(WholeBodyPostureOptimization, timingKeepsTheBaseBelowMaxBaseVelocity) {
   const robot_trajectory::RobotTrajectory trajectory = optimization.computeTimedTrajectory(results);
   ASSERT_EQ(4u, trajectory.getWayPointCount());
   EXPECT_GE(trajectory.getDuration(), 1.0 / 0.25 - 1e-6);
-  // The world poses replace the fake odometry the timing ran on
-  EXPECT_NEAR(1.0, trajectory.getLastWayPoint().getJointTransform("world_virtual_joint").translation().x(), 1e-9);
-  EXPECT_NEAR(2.0 / 3.0, trajectory.getWayPoint(2).getJointTransform("world_virtual_joint").translation().x(), 1e-9);
+  // The world poses replace the fake odometry, which runs along x from 0
+  const Eigen::Vector3d last = trajectory.getLastWayPoint().getJointTransform("world_virtual_joint").translation();
+  EXPECT_TRUE(last.isApprox(Eigen::Vector3d(5.0, 1.0, 0.0), 1e-9)) << last.transpose();
+  const Eigen::Vector3d third = trajectory.getWayPoint(2).getJointTransform("world_virtual_joint").translation();
+  EXPECT_TRUE(third.isApprox(Eigen::Vector3d(5.0, 2.0 / 3.0, 0.0), 1e-9)) << third.transpose();
 }
 
 TEST(WholeBodyPostureOptimization, noFeasiblePostureFails) {
