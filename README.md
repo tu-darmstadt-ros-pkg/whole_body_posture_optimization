@@ -1,50 +1,108 @@
-# Whole body posture optimization
+# whole_body_posture_optimization
 
-`whole_body_posture_optimization` optimizes flipper and arm postures along a path.
-`whole_body_planning_server` plans and executes them as a `follow_path` action server.
+`whole_body_planning_server` is a ROS 2 node that drives a tracked robot with flippers along a given path
+over rough terrain. For each waypoint it optimizes the flipper posture on an ESDF map, then sends the
+flipper trajectory to a joint trajectory controller and the timed base path to a path follower. It is
+the lab's whole-body planner of:
 
-Based on M. Oehler, S. Kohlbrecher and O. von Stryk, "Whole-body planning for obstacle traversal with autonomous
-mobile ground robots", International Conference on Robotics in Alpe-Adria Danube Region, Springer, 2019, pp. 250-258.
+> M. Oehler, S. Kohlbrecher, O. von Stryk.
+> *Whole-Body Planning for Obstacle Traversal with Autonomous Mobile Ground Robots.*
+> Advances in Service and Industrial Robotics (RAAD 2019), Springer, 2020, pp. 250-258.
+> [doi:10.1007/978-3-030-19648-6_29](https://doi.org/10.1007/978-3-030-19648-6_29)
 
-The paper estimates height, roll and pitch from the ground geometry and leaves the start of that estimate open.
-Each pose prediction here starts with the roll and pitch of the previous waypoint's result. A level start raised
-onto the highest surface under the robot settles perched on a thin block, the previous attitude settles climbing.
+The flipper objective follows the multi-objective cost of M. Oehler's dissertation *An Integrated
+Whole-Body Planning Framework for Locomotion in Challenging Terrain with Different Types of Tracked
+Robots*, TU Darmstadt, 2024, Sec. 5.1.
 
-## Parameters
+The repository holds three packages. `whole_body_posture_optimization` is the posture optimizer
+library with offline demo nodes. `whole_body_planning_server` plans and executes paths as a
+`nav2_msgs/action/FollowPath` server. `whole_body_planning_plotting_utils` logs optimizer data to CSV.
 
-| Parameter | Default | Description |
+## How it works
+
+* **Pose prediction.** `sdf_contact_estimation` settles the robot on the ESDF for a given flipper
+  posture and returns its pose, contacts, support polygon and force-angle stability.
+* **Flipper optimization.** At every waypoint NLopt's DIRECT searches the flipper angles globally and
+  Subplex refines the result and the previous posture. The cost weighs stability, traction, chassis
+  contact, roll, turning resistance, joint motion, tipping between waypoints and left-right symmetry.
+* **Execution.** The postures are joined into one trajectory and timed at the joint and base velocity
+  limits. With `continuous_planning` the server plans up to `planning_horizon` ahead of the robot
+  while it drives and stitches new goals onto the running path.
+
+[docs/method.md](docs/method.md) describes the method in detail, the configuration and every
+deviation from the paper.
+
+## Install
+
+The packages need ROS 2 Jazzy and MoveIt 2. `whole_body_optimization.rosinstall` lists the source
+dependencies: `sdf_contact_estimation`, `hector_pose_prediction_interface`, `hector_math`,
+`hector_stability_metrics`, `ad_kinematics`, `ceres_nlopt_wrapper`, `voxblox_ros2` and
+`eigen_checks`. rosdep installs Ceres, NLopt and the rest.
+
+```bash
+cd ~/ros2_ws/src
+git clone https://github.com/tu-darmstadt-ros-pkg/whole_body_posture_optimization.git
+vcs import < whole_body_posture_optimization/whole_body_optimization.rosinstall
+cd ~/ros2_ws
+rosdep install --from-paths src --ignore-src -y
+colcon build --packages-up-to whole_body_planning_server --cmake-args -DCMAKE_BUILD_TYPE=Release
+colcon test --packages-select whole_body_posture_optimization whole_body_planning_server && colcon test-result --verbose
+```
+
+## Run
+
+The server needs the robot's URDF on `robot_description`, a voxblox ESDF layer, TF from the path's
+frame to `base_frame`, a `FollowJointTrajectory` controller for the flippers and a nav2 `FollowPath`
+server on `/controller/follow_path` that drives timed paths. `launch/wbpo.launch.py` starts it with
+the Athena configuration and the SRDF publisher:
+
+```bash
+ros2 launch whole_body_planning_server wbpo.launch.py esdf_topic:=/esdf_map use_sim_time:=true
+```
+
+The launch arguments are `params_file` (default `config/athena.yaml`), `overlays` (parameter files
+applied after it, for MARV `config/marv.yaml`), `srdf_file`, `shape_config` (collision sampling of the
+robot, see [Robot configuration](docs/method.md#robot-configuration)), `esdf_topic` and
+`use_sim_time`.
+
+Send a path. The server times it itself:
+
+```bash
+ros2 action send_goal /follow_path nav2_msgs/action/FollowPath "{path: {header: {frame_id: map},
+  poses: [{pose: {position: {x: 0.0, y: 0.0}, orientation: {w: 1.0}}},
+          {pose: {position: {x: 3.0, y: 0.0}, orientation: {w: 1.0}}}]}}"
+```
+
+`whole_body_planning_server/launch/athena_sim_demo.launch.yaml` and
+`athena_sim_rolling_demo.launch.yaml` run the server on the Athena Gazebo simulation.
+`whole_body_posture_optimization/launch/athena_path_demo.launch.yaml` and
+`athena_manual_demo.launch.yaml` optimize postures offline on test terrains of
+`sdf_contact_estimation`.
+
+| Interface | Type | Details |
 | --- | --- | --- |
-| `publish_markers` | `true` | build and publish the debug markers on `~/markers` |
-| `flipper_optimization.mirrored_joints` | `[]` | the left-right partner of each joint (or `""`), for `symmetry_weight` |
-| `flipper_optimization.cost_parameters.movement_temperature` | `0.0` | soft maximum over the joints of the movement and regularization costs, 0 is the maximum |
-| `flipper_optimization.cost_parameters.regularization_weight` | `0.0` | pull toward the `last_solution` passed to `findOptimalPosture`, no effect without one (the planning server passes none) |
-| `flipper_optimization.cost_parameters.stability_temperature` | `inf` | soft maximum over the support polygon edge costs, 0 is the weakest edge, inf the mean |
-| `flipper_optimization.cost_parameters.symmetry_weight` | `0.0` | pull of mirrored flippers toward the same angle |
-| `flipper_optimization.cost_parameters.transition_weight` | `0.0` | cost per unit of force angle stability the previous centre of mass lacks in the new support polygon, 0 rejects such postures |
+| `follow_path` (action) | `nav2_msgs/action/FollowPath` | The path to drive, at least one pose. Its frame is the planning frame |
+| `esdf_map_in` (in) | `voxblox_msgs/Layer` | The ESDF, on the `<node>_esdf_server` node, remapped by `esdf_topic` |
+| `/joint_states` (in) | `sensor_msgs/JointState` | Flipper positions of the start state |
+| `robot_description`, `robot_description_semantic` (in) | `std_msgs/String` | URDF and an SRDF with the planning groups, see [Requirements](docs/method.md#requirements) |
+| `/controller/follow_path` (action client) | `nav2_msgs/action/FollowPath` | The timed base path, densified to 0.05 m |
+| `flipper_trajectory_controller/follow_joint_trajectory` (action client) | `control_msgs/action/FollowJointTrajectory` | The flipper trajectory, name set by `joint_trajectory_action` |
+| `~/markers` (out) | `visualization_msgs/MarkerArray` | Planned window with robot ghosts, support polygons and the hold reason, see [Markers](docs/method.md#markers) |
 
-## Debug markers
+| Parameter | Athena | Details |
+| --- | --- | --- |
+| `base_frame` | `base_footprint_link` | Robot frame looked up in TF |
+| `continuous_planning` | `true` | Plan waypoint by waypoint while driving. `false` plans the whole slice first |
+| `planning_horizon` | 2.0 | [m] How far ahead of the robot waypoints are planned |
+| `path_sampling_resolution` | 0.2 | [m] Waypoint spacing of the resampled path |
+| `max_base_velocity`, `max_base_yaw_velocity` | 0.3, 0.6 | [m/s], [rad/s] Base limits of the timing |
+| `retry_time` | 10.0 | [s] An infeasible waypoint is retried this long after the planned part ends |
+| `terrain_fill` | `true` | Fill unobserved terrain around the robot before each solve |
+| `flipper_optimization.cost_parameters.*` | | Cost weights, see [Configuration](docs/method.md#configuration) |
+| `publish_markers` | `true` | Build and publish the debug markers on `~/markers` |
 
-`~/markers` (`visualization_msgs/MarkerArray`, e.g. `/whole_body_planning_server/markers`)
-shows the optimized waypoints in the robot model frame. Each message starts with a DELETEALL.
-Markers are built only while `~/markers` has a subscriber.
-The planning server publishes the planned window (the newest 20 waypoints with continuous planning)
-while a goal is active and publishes one DELETEALL when the goal succeeds, is canceled or is preempted.
-While it holds during a goal it adds the `status` namespace. An aborted goal leaves only the `status` namespace,
-naming why the robot stopped.
+## Benchmark
 
-- `ghost_<k>`: robot at waypoint k, green when feasible, red when infeasible
-- `planned_path`: optimized base positions, orange, failed waypoint red
-- `reference_path`: requested path, grey
-- `support_polygon`: support polygon edges, red to green by force angle stability
-- `contacts`: contact points, yellow
-- `com`: centre of mass and its projection to the ground, magenta
-- `failed_pose`: requested pose of an infeasible waypoint, red arrow
-- `terrain_surface` (planning server only): the planner's SDF zero level under the main tracks along the window,
-  translucent blue, gaps where unknown
-- `terrain_no_surface` (planning server only): red points 0.5 m below the base height where the known SDF has no
-  surface that close, above it when the base lies in solid
-- `status`: red sphere above the robot with the hold reason, `no map` (waiting for the first map),
-  `no posture` (no support polygon), `infeasible` (every evaluated posture failed), `fell through` (the predicted pose
-  fell through the terrain) or `unstable` (stability below the limit) while an infeasible waypoint is retried.
-  After an abort the same four, or `no plan`, `no trajectory`, `no timing`, `no controller`, `too slow`, `exec failed`,
-  `follow failed` or `deviation`
+The rough terrain benchmark runs the method as `wbpo` from `benchmark_methods/methods/wbpo.yaml`.
+`benchmark_methods/launch/wbpo.launch.py` includes `wbpo.launch.py` with `config/athena.yaml` and,
+on MARV, the `config/marv.yaml` overlay.
