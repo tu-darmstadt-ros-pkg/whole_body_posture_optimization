@@ -6,6 +6,7 @@
 
 #include <whole_body_planning_server/util.h>
 #include <whole_body_planning_server/path_smoother.h>
+#include <whole_body_planning_server/terrain_fill.h>
 #include <whole_body_planning_server/whole_body_planning_server.h>
 
 #include <moveit/robot_model/robot_model.hpp>
@@ -254,6 +255,83 @@ TEST(Util, startTimeAfterWaitPutsTheWaitedWaypointAtNow) {
   const rclcpp::Time now(100, 0, RCL_ROS_TIME);
   const rclcpp::Time start = startTimeAfterWait(trajectory, 2, now);
   EXPECT_DOUBLE_EQ(97.0, start.seconds());
+}
+
+namespace {
+
+constexpr double kVoxel = 0.05;
+constexpr double kTruncation = 2.0;
+
+void setVoxel(terrain_fill::EsdfLayer& layer, double x, double y, double z, double distance) {
+  const voxblox::Point point(x, y, z);
+  voxblox::EsdfVoxel& voxel = layer.allocateBlockPtrByCoordinates(point)->getVoxelByCoordinates(point);
+  voxel.distance = static_cast<float>(distance);
+  voxel.observed = true;
+}
+
+/// Observed floor at height h in the column with centre (x, y), one voxel under and one over the surface
+void setSurface(terrain_fill::EsdfLayer& layer, double x, double y, double h) {
+  setVoxel(layer, x, y, h - 0.5 * kVoxel, -0.5 * kVoxel);
+  setVoxel(layer, x, y, h + 0.5 * kVoxel, 0.5 * kVoxel);
+}
+
+const voxblox::EsdfVoxel* voxel(const terrain_fill::EsdfLayer& layer, double x, double y, double z) {
+  return layer.getVoxelPtrByCoordinates(voxblox::Point(x, y, z));
+}
+
+bool observed(const terrain_fill::EsdfLayer& layer, double x, double y, double z) {
+  const voxblox::EsdfVoxel* v = voxel(layer, x, y, z);
+  return v != nullptr && v->observed;
+}
+
+/// Level robot whose lines along x run through voxel centres
+Eigen::Isometry3d levelRobot() {
+  Eigen::Isometry3d pose = Eigen::Isometry3d::Identity();
+  pose.translation() = Eigen::Vector3d(0.0, 0.5 * kVoxel, 0.0);
+  return pose;
+}
+
+}
+
+TEST(TerrainFill, fillsTheUnobservedVoxelsOfAColumnWithAnObservedSurface) {
+  terrain_fill::EsdfLayer layer(kVoxel, 16);
+  setSurface(layer, 1.025, 0.025, 0.1);
+  setVoxel(layer, 1.025, 0.025, 0.475, 0.9);  // Inconsistent on purpose, observed voxels stay as they are
+  const auto filled = terrain_fill::fill(layer, levelRobot(), kTruncation);
+
+  ASSERT_TRUE(observed(*filled, 1.025, 0.025, 0.325));
+  EXPECT_NEAR(0.225, voxel(*filled, 1.025, 0.025, 0.325)->distance, 1e-5);
+  EXPECT_NEAR(-0.225, voxel(*filled, 1.025, 0.025, -0.125)->distance, 1e-5);
+  EXPECT_NEAR(0.9, voxel(*filled, 1.025, 0.025, 0.475)->distance, 1e-5);
+  EXPECT_FALSE(observed(layer, 1.025, 0.025, 0.325));
+}
+
+TEST(TerrainFill, anUnknownColumnUnderTheRobotGetsTheFootprintPlane) {
+  terrain_fill::EsdfLayer layer(kVoxel, 16);
+  Eigen::Isometry3d robot(Eigen::AngleAxisd(0.1, Eigen::Vector3d::UnitY()));
+  robot.translation() = Eigen::Vector3d(0.0, 0.5 * kVoxel, 0.3);
+  const auto filled = terrain_fill::fill(layer, robot, kTruncation);
+
+  // Nose down, so the plane falls by tan(0.1) per metre ahead
+  const double plane = 0.3 - std::tan(0.1) * 0.225;
+  ASSERT_TRUE(observed(*filled, 0.225, 0.125, 0.425));
+  EXPECT_NEAR(0.425 - plane, voxel(*filled, 0.225, 0.125, 0.425)->distance, 1e-4);
+  EXPECT_FALSE(observed(*filled, 1.525, 0.525, 0.425));
+}
+
+TEST(TerrainFill, unknownColumnsBehindARisingFaceGetItsTop) {
+  terrain_fill::EsdfLayer layer(kVoxel, 16);
+  for (double x = 0.525; x < 1.0; x += kVoxel) {
+    setSurface(layer, x, 0.025, 0.0);
+  }
+  setSurface(layer, 1.025, 0.025, 0.2);
+  const auto filled = terrain_fill::fill(layer, levelRobot(), kTruncation);
+
+  ASSERT_TRUE(observed(*filled, 1.225, 0.025, 0.325));
+  EXPECT_NEAR(0.125, voxel(*filled, 1.225, 0.025, 0.325)->distance, 1e-5);
+  // Beyond kFaceDepth behind the face, and beside the face where nothing rises
+  EXPECT_FALSE(observed(*filled, 1.525, 0.025, 0.325));
+  EXPECT_FALSE(observed(*filled, 1.225, 0.225, 0.325));
 }
 
 TEST(WholeBodyPlanningServer, shutdownDuringRobotModelLoadThrows) {

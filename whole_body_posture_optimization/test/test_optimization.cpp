@@ -100,6 +100,7 @@ public:
   const hector_pose_prediction_interface::PosePredictorSettings<double>& settings() const override { return settings_; }
 
   mutable std::map<std::string, double> last_joints;
+  std::vector<double> edge_stabilities = {1.0, 1.0, 1.0, 1.0};
 
 private:
   double doPredictPoseAndContactInformation(hector_math::Pose<double>&, hector_pose_prediction_interface::SupportPolygon<double>& polygon,
@@ -132,10 +133,10 @@ private:
     square(polygon);
     return true;
   }
-  static void square(hector_pose_prediction_interface::SupportPolygon<double>& polygon)
+  void square(hector_pose_prediction_interface::SupportPolygon<double>& polygon) const
   {
     polygon.contact_hull_points = {{1, 1, 0}, {-1, 1, 0}, {-1, -1, 0}, {1, -1, 0}};
-    polygon.edge_stabilities = {1.0, 1.0, 1.0, 1.0};
+    polygon.edge_stabilities = edge_stabilities;
   }
 
   hector_math::RobotModel<double>::Ptr model_;
@@ -183,6 +184,32 @@ TEST(FlipperMultiObjectiveCost, rollCostPenalizesBodyRollAtAnyHeading) {
   EXPECT_NEAR(0.0, rollCost(M_PI_2, 0.5, 0.0), 1e-9);
   EXPECT_NEAR(0.09, rollCost(M_PI_2, 0.0, 0.3), 1e-9);
   EXPECT_NEAR(0.09, rollCost(0.8, 0.4, -0.3), 1e-9);
+}
+
+TEST(FlipperMultiObjectiveCost, stabilityCostIsASoftMaximumOverTheCappedEdgeCosts) {
+  auto predictor = std::make_shared<RecordingPredictor>(std::make_shared<FakeRobotModel>(std::vector<std::string>{"f"}));
+  predictor->edge_stabilities = {0.5, 1.0, 2.0, 3.0};
+  FlipperMultiObjectiveCostParameters parameters;
+  parameters.impact_weight = 0.0;
+  parameters.stability_weight = 3.0;
+  parameters.stability_exp_parameters[0] = 2.0;
+  parameters.stability_exp_parameters[1] = -1.0;
+  parameters.stability_exp_parameters[2] = 0.5;
+  parameters.stability_nominal_value = 1.5;
+  const std::vector<std::string> joints = {"f"};
+  auto value = [&](double temperature) {
+    parameters.stability_temperature = temperature;
+    FlipperMultiObjectiveCost cost(joints, predictor, Eigen::Isometry3d::Identity(), nullptr, parameters);
+    const double angle[1] = {0.0};
+    const double* blocks[1] = {angle};
+    double v = 0.0;
+    cost(blocks, &v);
+    return v;
+  };
+  const auto w = [](double beta) { return 2.0 * std::exp(-beta + 0.5); };
+  EXPECT_NEAR(3.0 * w(0.5), value(0.0), 1e-9);
+  // The edges at 2 and 3 count as 1.5
+  EXPECT_NEAR(3.0 * (w(0.5) + w(1.0) + 2.0 * w(1.5)) / 4.0, value(std::numeric_limits<double>::infinity()), 1e-9);
 }
 
 TEST(FlipperMultiObjectiveCost, symmetryCostPullsMirroredJointsTogether) {
@@ -285,6 +312,8 @@ const char* kFlipperUrdf = R"(<robot name="flipper">
 </robot>)";
 const char* kFlipperSrdf = R"(<robot name="flipper">
   <virtual_joint name="world_virtual_joint" type="floating" parent_frame="world" child_link="base"/>
+  <group name="flipper"><joint name="f"/></group>
+  <group name="flipper_with_world"><joint name="world_virtual_joint"/><group name="flipper"/></group>
 </robot>)";
 
 // Predictions succeed only within 0.02 rad of the angle `feasible`, which the coarse global search misses
@@ -457,6 +486,33 @@ TEST(FlipperMultiObjectiveCost, transitionWeightCostsATipInsteadOfRejectingIt) {
 TEST(WholeBodyPostureOptimization, aFeasiblePostureWithoutSurfaceColumnsSucceeds) {
   auto predictor = std::make_shared<BandPredictor>(std::make_shared<FakeRobotModel>(std::vector<std::string>{"f"}), 0.0);
   EXPECT_TRUE(findPosture(predictor, Eigen::Isometry3d::Identity()).success);
+}
+
+TEST(WholeBodyPostureOptimization, timingKeepsTheBaseBelowMaxBaseVelocity) {
+  rclcpp::NodeOptions options = flipperNodeOptions(true);
+  options.append_parameter_override("complete_robot_group", "flipper");
+  options.append_parameter_override("complete_robot_with_world_group", "flipper_with_world");
+  options.append_parameter_override("trajectory_planner", "linear");
+  options.append_parameter_override("max_base_velocity", 0.25);
+  auto node = std::make_shared<rclcpp::Node>("timing_test", options);
+  WholeBodyPostureOptimization optimization(node, nullptr, nullptr);
+  std::vector<PostureOptimizationResult> results(4);
+  for (size_t i = 0; i < results.size(); ++i) {
+    auto state = std::make_shared<moveit::core::RobotState>(optimization.getRobotModel()->getMoveitRobotModel());
+    state->setToDefaultValues();
+    Eigen::Isometry3d pose = Eigen::Isometry3d::Identity();
+    pose.translation().x() = i / 3.0;
+    state->setJointPositions("world_virtual_joint", pose);
+    state->update();
+    results[i].result_state = state;
+    results[i].success = true;
+  }
+  const robot_trajectory::RobotTrajectory trajectory = optimization.computeTimedTrajectory(results);
+  ASSERT_EQ(4u, trajectory.getWayPointCount());
+  EXPECT_GE(trajectory.getDuration(), 1.0 / 0.25 - 1e-6);
+  // The world poses replace the fake odometry the timing ran on
+  EXPECT_NEAR(1.0, trajectory.getLastWayPoint().getJointTransform("world_virtual_joint").translation().x(), 1e-9);
+  EXPECT_NEAR(2.0 / 3.0, trajectory.getWayPoint(2).getJointTransform("world_virtual_joint").translation().x(), 1e-9);
 }
 
 TEST(WholeBodyPostureOptimization, noFeasiblePostureFails) {
