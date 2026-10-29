@@ -286,3 +286,14 @@ should sample every link that can touch the ground.
 * **Arm.** The arm phase is not tested on a robot of the benchmark.
 * **Combined optimization.** `optimization_type: combined` has no effect. `src/combined` is ROS 1
   code and is not built.
+
+## Compute
+
+A waypoint is due every 0.67 s at `path_sampling_resolution` 0.2 m and `max_base_velocity`
+0.3 m/s. On the development machine in the benchmark's arenas with Athena and ground truth maps,
+a flipper optimization takes 96 ms on average, 180 ms at the 95th percentile and at most 325 ms
+over 6095 waypoints, with up to eight simulations running in parallel. Offline on one core, a
+waypoint on the l1 stairs takes 51 ms on average and at most 122 ms: 4 ms terrain fill, 47 ms
+posture optimization and 0.1 ms trajectory. The terrain fill copies the whole ESDF layer, so its
+time grows with the map. About 75 % of the cycle is the ESDF interpolation of the pose prediction
+in `sdf_contact_estimation`. The server logs the time of every flipper optimization.

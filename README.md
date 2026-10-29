@@ -2,8 +2,8 @@
 
 `whole_body_planning_server` is a ROS 2 node that drives a tracked robot with flippers along a given path
 over rough terrain. For each waypoint it optimizes the flipper posture on an ESDF map, then sends the
-flipper trajectory to a joint trajectory controller and the timed base path to a path follower. It is
-the lab's whole-body planner of:
+flipper trajectory to a joint trajectory controller and the timed base path to a path follower. It
+implements the whole-body planner of:
 
 > M. Oehler, S. Kohlbrecher, O. von Stryk.
 > *Whole-Body Planning for Obstacle Traversal with Autonomous Mobile Ground Robots.*
