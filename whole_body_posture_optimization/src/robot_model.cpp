@@ -83,7 +83,7 @@ std::shared_ptr<voxblox::TsdfMap> RobotModel::computeTsdfFromRobotModel(const st
       float radius = static_cast<float>(sphere_representation->getCollisionSpheres()[j].radius_);
 
       // Cube of half size radius + truncation_distance around the centre. Its samples miss the voxel centres by up
-      // to a voxel, an error the distances keep
+      // to half a voxel per axis, an error the distances keep
       float voxel_size = tsdf->getTsdfLayerPtr()->voxel_size();
       for (float x = center.x() - radius - truncation_distance; x < center.x() + radius + truncation_distance; x += voxel_size) {
         for (float y = center.y() - radius - truncation_distance; y < center.y() + radius + truncation_distance; y += voxel_size) {

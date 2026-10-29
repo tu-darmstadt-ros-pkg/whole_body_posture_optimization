@@ -161,7 +161,7 @@ TEST(PathSmoother, smoothedPathKeepsEndpointsAndResolution) {
 }
 
 TEST(PathSmoother, forbiddenReverseKeepsDrivingDirection) {
-  // The server always asks for the reverse check; without reverse paths the robot must face along the path
+  // The server always asks for the reverse check. Without reverse paths the robot must face along the path
   nav_msgs::msg::Path path = straightPath(0.0, 1.0, 0.25);
   Pathsmoother3D smoother(false, false);
   smoother.setSmoothedPathDiscretization(0.05);

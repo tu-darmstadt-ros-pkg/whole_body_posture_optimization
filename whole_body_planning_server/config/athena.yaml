@@ -51,7 +51,6 @@
     surface_columns: [0.25, 0.105, 0.0, 0.105, -0.25, 0.105, 0.25, -0.105, 0.0, -0.105, -0.25, -0.105]
     max_step_up: 0.3
     max_step_down: 0.5
-    # Stowed
     default_joint_state:
       flipper_fl_joint: 1.5708
       flipper_fr_joint: 1.5708

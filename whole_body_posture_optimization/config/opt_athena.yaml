@@ -1,6 +1,5 @@
 # Whole-body posture optimization parameters for the Athena 4-flipper robot.
 # Loaded into the optimization node (see launch/*_athena*.launch.yaml).
-# Flipper joint names/limits follow sdf_dp_flipper_planner/config/robot_athena.yaml.
 /**:
   ros__parameters:
     # Default state: arm folded (athena_moveit_config "folded" group state), flippers up
@@ -32,8 +31,7 @@
     max_velocity_scaling_factor: 0.5
     max_acceleration_scaling_factor: 0.5
 
-    # Athena flippers are continuous joints; restrict them to a deployment arc
-    # (same arc as in sdf_dp_flipper_planner/config/robot_athena.yaml)
+    # Athena's flippers are continuous joints, restricted here to a deployment arc
     joint_limits:
       flipper_fl_joint: [-1.5178, 1.5178]
       flipper_fr_joint: [-1.5178, 1.5178]

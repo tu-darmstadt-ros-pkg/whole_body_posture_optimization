@@ -41,12 +41,12 @@ public:
 
     std::vector<T> stabilities = computeForceAngleStabilitiesWithGravity(contact_points_t, com_world);
 
-    // Eq. 3
+    // Eq. 3, thesis Eq. 5.4
     std::transform(stabilities.begin(), stabilities.end(), stabilities.begin(), [this](T stability) -> T {
       return T(parameters_.exp_parameters[0]) * exp(T(parameters_.exp_parameters[1])*stability+T(parameters_.exp_parameters[2]));
     });
 
-    // Eq. 2, the mean over the support polygon edges
+    // Eq. 2, thesis Eq. 5.3, the mean over the support polygon edges
     T stability_sum = std::accumulate(stabilities.begin(), stabilities.end(), T(0));
     stability_sum = stability_sum / T(contact_points_.size());
 

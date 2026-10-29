@@ -255,7 +255,6 @@ double FlipperMultiObjectiveCost::evaluateCost(const Eigen::Isometry3d& pose_sam
     return std::numeric_limits<double>::max();
   }
 
-  // Transition costs
   double turning_resistance = 0;
   double transition_cost = 0.0;
   double movement_cost = 0.0;
@@ -344,7 +343,6 @@ double FlipperMultiObjectiveCost::evaluateCost(const Eigen::Isometry3d& pose_sam
     }
   }
 
-  // State costs
   Eigen::Isometry3d original_to_estimated = pose_.inverse() * result_pose_eigen;
   double position_difference = original_to_estimated.translation().block<2,1>(0,0).norm();
   double position_deviation_cost = std::max(0.0, position_difference - 0.02); // [m] Leeway

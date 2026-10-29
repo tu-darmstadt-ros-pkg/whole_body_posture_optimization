@@ -202,7 +202,7 @@ private:
 
   rclcpp_action::Server<FollowPath>::SharedPtr follow_path_server_;
   std::shared_ptr<FollowPathServerGoalHandle> follow_path_goal_;
-  /// The goal the running execution serves; its aborts and results end follow_path_goal_ only while both match.
+  /// The goal the running execution serves. Its aborts and results end follow_path_goal_ only while both match.
   /// Guarded by follow_path_goal_mutex_
   std::shared_ptr<FollowPathServerGoalHandle> served_goal_;
   /// Set by the destructor, so no goal thread starts an execution afterwards
@@ -212,7 +212,7 @@ private:
   bool goal_markers_active_ = false; /// Guarded by follow_path_goal_mutex_
 
   rclcpp_action::Client<FollowPath>::SharedPtr driving_client_;
-  /// Replanning replaces the driving goal; results of replaced goals are ignored
+  /// Replanning replaces the driving goal, and results of replaced goals are ignored
   rclcpp_action::GoalUUID driving_goal_id_{};
   /// Counts sends and stops, a goal response from an older generation belongs to a replaced or stopped goal
   uint64_t driving_generation_ = 0;
