@@ -252,6 +252,7 @@ private:
     hector_pose_prediction_interface::ContactPointInformation<double> contact{};
     contact.link_type = hector_pose_prediction_interface::LinkType::Tracks;
     contact.surface_area = 0.01;
+    contact.point = Eigen::Vector3d::Zero();
     contact.surface_normal = normal_;
     contacts.contact_points = {contact};
     return 1.0;
