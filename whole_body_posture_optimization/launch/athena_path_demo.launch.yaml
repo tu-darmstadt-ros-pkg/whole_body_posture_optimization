@@ -69,7 +69,7 @@ launch:
       value: 0.4
       # Pose predictor settings (contact estimation)
     - from: $(find-pkg-share sdf_contact_estimation_demo)/config/optimization.yaml
-      # Collision shape of the athena robot (from the sdf_dp_flipper_planner port)
+      # Collision shape of the athena robot
     - name: collision_links_config_file
       value: $(find-pkg-share sdf_dp_flipper_planner)/config/athena_shape_config.yaml
       # Posture optimization parameters

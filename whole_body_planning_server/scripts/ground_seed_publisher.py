@@ -5,7 +5,7 @@ pointcloud input (once, repeated a few times at startup).
 Without this seed the ESDF has a hole under the robot at startup (the lidar
 cannot see the ground below the chassis), so pose prediction finds no contact
 and planning fails. Real sensor data later corrects the seeded area via normal
-TSDF fusion. Same approach as sdf_dp_flipper_planner's ground_plane_seeder.
+TSDF fusion.
 
 The cloud is stamped in cloud_frame (robot-attached, above the ground) so
 voxblox's TF lookup tilts the assumed plane with the robot.

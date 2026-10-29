@@ -81,7 +81,7 @@ launch:
 
   # Whole-body planning server
   # Includes an internal voxblox ESDF server (<node>_esdf_server) fed by the
-  # self-filtered front lidar cloud (same input as sdf_dp_flipper_planner).
+  # self-filtered front lidar cloud.
   # Note: no explicit node name here! It would generate a process-wide __node
   # remap that also renames the internal esdf/moveit nodes (duplicate names).
   # The executable's default node name is whole_body_planning_server.
