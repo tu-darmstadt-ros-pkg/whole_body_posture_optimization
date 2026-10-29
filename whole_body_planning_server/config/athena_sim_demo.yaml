@@ -1,7 +1,7 @@
 # Planning server parameters for the Athena Gazebo simulation demos.
 /**:
   ros__parameters:
-    use_sim_time: true  # the Gazebo sim runs on sim time; applies to all nodes in the process
+    use_sim_time: true  # Applies to every node of the process
     base_frame: base_footprint_link
     auto_start: true
     override_path_time: true

@@ -83,7 +83,7 @@ template <typename T> std::vector<T> computeForceAngleStabilities(const std::vec
     Matrix3<T> p1 = identity - axis_norm * axis_norm.transpose(); // I - \hat{a}_i * \hat{a}_i^T
     Vector3<T> axis_normal = p1 * (contact_point_p1 - com); // l_i
     Vector3<T> axis_normal_norm = axis_normal / axis_normal.norm();
-    Vector3<T> force_component = p1 * external_force; // f_i -> can be precomputed
+    Vector3<T> force_component = p1 * external_force; // f_i
     Vector3<T> force_component_norm = force_component / force_component.norm(); // \hat{f}_i
     Vector3<T> distance = -axis_normal + (axis_normal.dot(force_component_norm)) * force_component_norm; // d_i
 
@@ -91,7 +91,6 @@ template <typename T> std::vector<T> computeForceAngleStabilities(const std::vec
     T t1 = force_component_norm.cross(axis_normal_norm).dot(axis_norm);
     T t2 = axis_normal_norm.dot(force_component_norm);
     T signed_angle = atan2(t1, t2);
-//    T angle = acos(axis_normal_norm.dot(force_component_norm));
     T stability = signed_angle * distance.norm() * force_component.norm();
     stabilities.push_back(stability);
   }
@@ -118,8 +117,7 @@ std::string getTimestamp();
 
 bool checkGradient(const ceres::CostFunction* cost_function);
 
-//! Computes an index mapping from subset index to list index
-//! Returns a list with the same size as subset
+/// Index in list of each element of subset
 template <typename T>
 std::vector<std::size_t> getIndexMap(const std::vector<T>& list, const std::vector<T>& subset)
 {

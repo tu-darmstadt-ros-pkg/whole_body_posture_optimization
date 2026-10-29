@@ -18,7 +18,7 @@ launch:
     default: 'step'
     description: sdf_contact_estimation test scenario used as terrain
 
-  # ---------------- Robot description ----------------
+  # Robot description
 - include:
     file: $(find-pkg-share athena_description)/launch/load_description.launch.py
     arg:
@@ -35,7 +35,7 @@ launch:
     - name: robot_type
       value: athena
 
-  # ---------------- Manual control UI ----------------
+  # Manual control UI
 - node:
     pkg: joint_state_publisher_gui
     exec: joint_state_publisher_gui
@@ -75,7 +75,7 @@ launch:
     - name: init_pose
       value: [0.0, 0.0, 0.5, 0.0, 0.0, 0.0]
 
-  # ---------------- Posture optimization ----------------
+  # Posture optimization
 - node:
     pkg: whole_body_posture_optimization
     exec: manual_control_node
@@ -103,7 +103,7 @@ launch:
       # Posture optimization parameters
     - from: $(find-pkg-share whole_body_posture_optimization)/config/opt_athena.yaml
 
-  # ---------------- Visualization ----------------
+  # Visualization
 - node:
     pkg: rviz2
     exec: rviz2

@@ -29,7 +29,7 @@ joints:
 - flipper_br_joint
 
 collision_links:
-  # --- Chassis: belly and lower arcs, its contacts count as chassis contacts. ---
+  # Chassis belly and lower arcs, its contacts count as chassis contacts
 - link: chassis_link
   type: body
   resolution: 0.06
@@ -47,14 +47,14 @@ collision_links:
   cylinder_angle_max: 4.712   # 3/2 pi, down
   include_indices: [0]
 
-  # --- Main tracks: front arcs and bottom, then rear arcs. ---
+  # Main tracks, front arcs and bottom, then rear arcs
 - link: main_track_left_link
   type: main_track
   resolution: &main_track_resolution 0.08
   cylinder_angle_min: &main_tracks_angle_min 4.712    # 3/2 * pi
   cylinder_angle_max: &main_tracks_angle_max 7.85398  # 5/2 * pi
   include_indices: &main_track_front [1, 2, 3, 5, 6, 7]
-  invert_y: [1] # make sure sampling points at outer edge
+  invert_y: [1] # Samples at the outer edge
 
 - link: main_track_left_link
   type: main_track
@@ -82,7 +82,7 @@ collision_links:
   invert_z: [0, 8, 9, 10]
 
 
-  # --- Flippers: sample both wheels (pivot + tip) bottom arc + belt box. ---
+  # Flippers, the bottom arcs of both wheels and the belt box
 - link: flipper_fl_link
   type: track
   resolution: &flipper_resolution 0.045

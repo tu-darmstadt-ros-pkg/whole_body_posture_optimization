@@ -17,12 +17,10 @@ RobotModel::RobotModel(const rclcpp::Node::SharedPtr& node)
 {
   param_prefix_ = param_utils::paramPrefix(*node_);
 
-  // Parameter loading
   if (!param_utils::getParam(*node_, param_prefix_ + "collision_group", collision_group_)) {
     RCLCPP_WARN_STREAM(node_->get_logger(), "Failed to load collision group name.");
   }
 
-  // Loading moveit model
   robot_model_loader::RobotModelLoader robot_model_loader(node_, "robot_description", false);
   moveit_robot_model_ = robot_model_loader.getModel();
   if (!moveit_robot_model_) {
@@ -31,25 +29,21 @@ RobotModel::RobotModel(const rclcpp::Node::SharedPtr& node)
   }
   moveit_robot_state_ = std::make_shared<moveit::core::RobotState>(moveit_robot_model_);
 
-  // Loading urdf
   urdf_model_ = moveit_robot_model_->getURDF();
 
-  // Load differentiable kinematics
   ad_tree_ = std::make_shared<ad_kinematics::Tree>(urdf_model_);
   joint_names_ = ad_tree_->getJointNames();
   active_joint_names_ = ad_tree_->getActiveJointNames();
 
   if (!collision_group_.empty()) {
-    generateLinkBodyDecompositions(0.02); //TODO resolution?
+    generateLinkBodyDecompositions(0.02); // [m] Untuned sphere resolution
   }
 
-  // Publishers
   robot_state_pub_ = node_->create_publisher<moveit_msgs::msg::DisplayRobotState>("robot_state", rclcpp::QoS(10).transient_local());
 }
 
 std::shared_ptr<voxblox::TsdfMap> RobotModel::computeTsdfFromRobotModel(const std::vector<std::string> &link_names, float truncation_distance, float voxel_size, const std::vector<double>& joint_state)
 {
-  // Create empty SDF
   voxblox::TsdfMap::Config tsdf_config;
   tsdf_config.tsdf_voxel_size = voxel_size;
   std::shared_ptr<voxblox::TsdfMap> tsdf = std::make_shared<voxblox::TsdfMap>(tsdf_config);
@@ -65,7 +59,6 @@ std::shared_ptr<voxblox::TsdfMap> RobotModel::computeTsdfFromRobotModel(const st
     return {};
   }
 
-  // Create copy
   std::shared_ptr<voxblox::TsdfMap> tsdf = std::make_shared<voxblox::TsdfMap>(init_tsdf->getTsdfLayer());
 
   moveit_robot_state_->setToDefaultValues();
@@ -73,10 +66,8 @@ std::shared_ptr<voxblox::TsdfMap> RobotModel::computeTsdfFromRobotModel(const st
     updateJointAngles(joint_state);
   }
 
-  // Iterate over requested links
   for (const std::string& link_name: link_names) {
 
-    // Get the collision geometry
     unsigned int index;
     try {
       index = body_decomposition_index_map_.at(link_name);
@@ -85,16 +76,14 @@ std::shared_ptr<voxblox::TsdfMap> RobotModel::computeTsdfFromRobotModel(const st
       continue;
     }
 
-    // Transform the link model according to current robot state
     collision_detection::PosedBodySphereDecompositionPtr sphere_representation = std::make_shared<collision_detection::PosedBodySphereDecomposition>(body_decompositions_[index]);
     sphere_representation->updatePose(moveit_robot_state_->getGlobalLinkTransform(link_name));
-    // Iterate over spheres and compute sdf
     for (unsigned int j = 0; j < sphere_representation->getCollisionSpheres().size(); j++) {
       Eigen::Vector3f center = sphere_representation->getSphereCenters()[j].cast<float>();
       float radius = static_cast<float>(sphere_representation->getCollisionSpheres()[j].radius_);
 
-      // Cube around center with size radius + truncation_distance
-      // TODO: This method introduces an error because the computed coordinates do not fall into the voxel centers
+      // Cube of half size radius + truncation_distance around the centre. Its samples miss the voxel centres by up
+      // to a voxel, an error the distances keep
       float voxel_size = tsdf->getTsdfLayerPtr()->voxel_size();
       for (float x = center.x() - radius - truncation_distance; x < center.x() + radius + truncation_distance; x += voxel_size) {
         for (float y = center.y() - radius - truncation_distance; y < center.y() + radius + truncation_distance; y += voxel_size) {
@@ -106,9 +95,8 @@ std::shared_ptr<voxblox::TsdfMap> RobotModel::computeTsdfFromRobotModel(const st
             voxblox::Layer<voxblox::TsdfVoxel>::BlockType::Ptr block_ptr = tsdf->getTsdfLayerPtr()->allocateBlockPtrByCoordinates(vpoint);
             voxblox::TsdfVoxel& voxel = block_ptr->getVoxelByCoordinates(vpoint);
 
-            // Check if voxel is already set
             if (voxel.weight > 0) {
-              // we want to keep the distance value closest to the surface/zero
+              // The distance closest to a surface wins
               if (std::abs(distance) < std::abs(voxel.distance)) {
                 voxel.distance = distance;
               }
@@ -190,7 +178,6 @@ std::string RobotModel::getParentJointName(const std::string &link_name)
 
 bool RobotModel::getJointLimits(const std::string &joint_name, double &lower_limit, double &upper_limit)
 {
-  // Load limits from URDF
   urdf::JointConstSharedPtr joint = urdf_model_->getJoint(joint_name);
   if (!joint) {
     RCLCPP_ERROR_STREAM(node_->get_logger(), "Couldn't find joint '" << joint_name << "'.");
@@ -228,7 +215,6 @@ bool RobotModel::getJointLimits(const std::string &joint_name, double &lower_lim
     }
     return true;
   } else {
-    // Use URDF values
     upper_limit = urdf_upper_limit;
     lower_limit = urdf_lower_limit;
     return true;

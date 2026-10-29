@@ -27,7 +27,6 @@
 
 #include <sdf_contact_estimation/sdf/terrain_surface.h>
 
-// Forward declarations
 namespace whole_body_posture_optimization {
   class WholeBodyPostureOptimization;
   struct PostureOptimizationResult;
@@ -49,11 +48,8 @@ public:
   explicit WholeBodyPlanningServer(const rclcpp::Node::SharedPtr& node);
   ~WholeBodyPlanningServer();
   bool loadTsdfFromPath(const std::string& tsdf_path);
-  /**
-   * @brief planAndExecutePathFull Plan and execute a whole-body plan along the given path
-   * @param path_msg Path to drive
-   */
-  /// goal: the action goal the execution serves, null for a path without a goal
+  /// Plans and executes a whole-body plan along path_msg. goal is the action goal the execution serves, null for a
+  /// path without a goal
   bool planAndExecutePath(nav_msgs::msg::Path path_msg, bool replanning= false,
                           const std::shared_ptr<FollowPathServerGoalHandle>& goal = nullptr);
   bool planAndExecutePathFull(const nav_msgs::msg::Path& path_msg, bool replanning= false,
@@ -77,12 +73,9 @@ private:
 
   void stopExecutionThread();
 
-  /**
-   * @brief Continuously compare goal state and current state and stop execution if the deviation exceeds the threshold
-   */
+  /// Aborts the execution when the robot deviates from the planned pose beyond the execution tolerances
   void executionWatchDog();
 
-  /// Util
   /// Stitches new_path onto old_path and sets path_updated_, both under path_update_mutex_
   bool updatePath(nav_msgs::msg::Path& old_path, const nav_msgs::msg::Path& new_path);
   nav_msgs::msg::Path extractPathFromTrajectory(const robot_trajectory::RobotTrajectory& trajectory, const rclcpp::Time& start_time) const;
@@ -113,24 +106,19 @@ private:
       const rclcpp::Time &start_time, bool last_part);
   void waitUntilPlanningHorizonReached(const geometry_msgs::msg::Point& planning_point);
 
-  /// Callbacks
-  ///! Path following action server interface
   rclcpp_action::GoalResponse followPathGoalCallback(const rclcpp_action::GoalUUID& uuid, std::shared_ptr<const FollowPath::Goal> goal);
   rclcpp_action::CancelResponse followPathCancelCallback(const std::shared_ptr<FollowPathServerGoalHandle>& goal_handle);
   void followPathAcceptedCallback(const std::shared_ptr<FollowPathServerGoalHandle>& goal_handle);
 
-  ///! Simple path goal via topic
   void pathCb(const nav_msgs::msg::Path::ConstSharedPtr& path_msg);
   void confirmExecutionCb(const std_msgs::msg::Empty::ConstSharedPtr&);
   void jointStateCb(const sensor_msgs::msg::JointState::ConstSharedPtr& joint_state_msg);
 
-  ///! Follow path client
   void followPathClientDoneCallback(const FollowPathClientGoalHandle::WrappedResult& result);
   void followPathClientFeedbackCb(FollowPathClientGoalHandle::SharedPtr, const std::shared_ptr<const FollowPath::Feedback>& feedback);
 
   rcl_interfaces::msg::SetParametersResult parametersCallback(const std::vector<rclcpp::Parameter>& parameters);
 
-  ///! Map updates
   void spinMapUpdate();
   void stopMapUpdateThread();
   void waitForMap(const nav_msgs::msg::Path& path);
@@ -156,10 +144,10 @@ private:
   std::atomic<bool> end_of_path_reached_;
   std::atomic<int> current_path_index_;
 
-  robot_trajectory::RobotTrajectoryPtr planned_trajectory_; /// Planned but not yet executed trajectory
+  robot_trajectory::RobotTrajectoryPtr planned_trajectory_; /// Planned, not yet executed
 
-  robot_trajectory::RobotTrajectoryPtr trajectory_; /// Trajectory currently in execution
-  rclcpp::Time trajectory_start_time_; /// Start time of trajectory in execution
+  robot_trajectory::RobotTrajectoryPtr trajectory_; /// In execution
+  rclcpp::Time trajectory_start_time_;
   mutable std::recursive_mutex trajectory_mutex_;
 
 
@@ -180,7 +168,6 @@ private:
   mutable std::mutex esdf_update_mutex_;
   std::condition_variable first_esdf_update_condition_;
 
-  // Parameters
   bool enabled_;
   std::string map_frame_;
   std::string base_frame_;
@@ -197,27 +184,22 @@ private:
   double execution_position_tolerance_;
   double execution_orientation_tolerance_;
   std::string trajectory_statistics_save_folder_;
-  // Path following options (were part of the move_base_lite FollowPath goal; nav2_msgs/FollowPath
-  // has no comparable options, so they are configured as parameters instead)
   bool reverse_allowed_;
   bool ignore_goal_orientation_;
 
   mutable std::mutex reconfigure_mutex_;
   rclcpp::node_interfaces::OnSetParametersCallbackHandle::SharedPtr parameter_callback_handle_;
 
-  // Subscribers
   rclcpp::Subscription<nav_msgs::msg::Path>::SharedPtr path_sub_;
   rclcpp::Subscription<std_msgs::msg::Empty>::SharedPtr execute_sub_;
   rclcpp::Subscription<sensor_msgs::msg::JointState>::SharedPtr joint_state_sub_;
 
-  // Publishers
   rclcpp::Publisher<nav_msgs::msg::Path>::SharedPtr preprocessed_path_pub_;
   rclcpp::Publisher<nav_msgs::msg::Path>::SharedPtr goal_path_pub_;
   rclcpp::Publisher<moveit_msgs::msg::DisplayRobotState>::SharedPtr robot_state_pub_;
   rclcpp::Publisher<std_msgs::msg::Float64>::SharedPtr position_deviation_pub_;
   rclcpp::Publisher<std_msgs::msg::Float64>::SharedPtr orientation_deviation_pub_;
 
-  // action interface
   rclcpp_action::Server<FollowPath>::SharedPtr follow_path_server_;
   std::shared_ptr<FollowPathServerGoalHandle> follow_path_goal_;
   /// The goal the running execution serves; its aborts and results end follow_path_goal_ only while both match.
@@ -229,7 +211,6 @@ private:
   mutable std::mutex follow_path_goal_mutex_;
   bool goal_markers_active_ = false; /// Guarded by follow_path_goal_mutex_
 
-  // Clients
   rclcpp_action::Client<FollowPath>::SharedPtr driving_client_;
   /// Replanning replaces the driving goal; results of replaced goals are ignored
   rclcpp_action::GoalUUID driving_goal_id_{};

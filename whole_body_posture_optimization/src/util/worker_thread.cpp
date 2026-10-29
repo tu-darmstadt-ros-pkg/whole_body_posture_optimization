@@ -6,7 +6,6 @@ WorkerThread::WorkerThread() : stop_(false) {
   worker_ = std::thread(&WorkerThread::run, this);
 }
 WorkerThread::~WorkerThread() {
-  // Signal to stop the worker thread
   {
     std::unique_lock<std::mutex> lock(mtx_);
     stop_ = true;

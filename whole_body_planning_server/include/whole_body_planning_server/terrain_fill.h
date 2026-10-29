@@ -1,10 +1,9 @@
 #ifndef WHOLE_BODY_PLANNING_SERVER_TERRAIN_FILL_H
 #define WHOLE_BODY_PLANNING_SERVER_TERRAIN_FILL_H
 
-// Fill of unobserved ESDF voxels around the robot with a 2.5D terrain prior, so
-// that unknown space stops reading as free space (a drop) where the geometry
-// says there is terrain. Works on a copy of the voxblox layer; observed voxels
-// are never changed.
+// Fills unobserved ESDF voxels around the robot with a 2.5D terrain prior, so
+// that unknown space does not read as a drop where the geometry says there is
+// terrain. Works on a copy of the voxblox layer and keeps observed voxels.
 
 #include <algorithm>
 #include <cmath>
@@ -24,27 +23,25 @@ namespace terrain_fill
 
 using EsdfLayer = voxblox::Layer<voxblox::EsdfVoxel>;
 
-/// Corridor along the robot's heading where the fill runs [m].
+/// [m] Corridor along the robot's heading where the fill runs
 constexpr double kCorridorBack = 0.6;
 constexpr double kCorridorAhead = 2.5;
 constexpr double kCorridorHalfWidth = 0.6;
-/// Vertical range around the base [m].
+/// [m] Vertical range around the base
 constexpr double kZBelow = 1.0;
 constexpr double kZAbove = 1.2;
-/// Footprint half extents [m] in the base frame. Columns under it without an
-/// observed surface get the footprint plane (the sensor blind spot around the
-/// tracks).
+/// [m] Footprint half extents in the base frame. Columns under it without an
+/// observed surface get the footprint plane, since the sensors do not see there.
 constexpr double kFootprintHalfLength = 0.4;
 constexpr double kFootprintHalfWidth = 0.35;
-/// Fully unknown columns behind an observed rising face (seen from the robot,
-/// along its heading) get the face's top height for this depth [m].
+/// [m] Fully unknown columns this far behind an observed rising face, seen from
+/// the robot along its heading, get the face's top height
 constexpr double kFaceDepth = 0.4;
-/// A face rises when its top lies at least kFaceMinRise [m] above the lowest
-/// observed surface within kFaceWindow [m] before it on the same line.
+/// [m] A face rises when its top lies at least kFaceMinRise above the lowest
+/// observed surface within kFaceWindow before it on the same line
 constexpr double kFaceMinRise = 0.04;
 constexpr double kFaceWindow = 0.3;
 
-/// Top observed surface of one column, from the layer.
 struct ColumnInfo {
   bool any_observed = false;
   std::optional<double> surface; // [m] height of the top observed surface
@@ -61,9 +58,9 @@ inline voxblox::GlobalIndex columnIndex( const EsdfLayer &layer, double x, doubl
 }
 } // namespace detail
 
-/// Top surface of column (ix, iy) between voxel rows k_lo..k_hi: the highest
-/// observed voxel with distance <= 0.6 voxel; its height is its centre minus
-/// its distance.
+/// Top surface of column (ix, iy) between voxel rows k_lo and k_hi. It is the
+/// highest observed voxel with distance <= 0.6 voxel, at its centre minus its
+/// distance.
 inline ColumnInfo analyseColumn( const EsdfLayer &layer, voxblox::LongIndexElement ix,
                                  voxblox::LongIndexElement iy, voxblox::LongIndexElement k_lo,
                                  voxblox::LongIndexElement k_hi )
@@ -83,9 +80,9 @@ inline ColumnInfo analyseColumn( const EsdfLayer &layer, voxblox::LongIndexEleme
   return info;
 }
 
-/// Sets the unobserved voxels of column (ix, iy), rows k_lo..k_hi, to the
+/// Sets the unobserved voxels of column (ix, iy), rows k_lo to k_hi, to the
 /// vertical signed distance to a surface at height h [m], clipped to
-/// +-truncation.
+/// the truncation distance.
 inline void setColumn( EsdfLayer &layer, voxblox::LongIndexElement ix, voxblox::LongIndexElement iy,
                        voxblox::LongIndexElement k_lo, voxblox::LongIndexElement k_hi, double h,
                        double truncation )
@@ -105,9 +102,9 @@ inline void setColumn( EsdfLayer &layer, voxblox::LongIndexElement ix, voxblox::
 }
 
 /// Copy of `in` with the unobserved voxels in the corridor around robot_pose
-/// (base frame on the track bottom, x forward) filled: columns with an
-/// observed surface below and above it, the footprint plane under the robot,
-/// and the top of a rising face behind it.
+/// (base frame on the track bottom, x forward) filled. Columns with an
+/// observed surface get that surface. Of the others, those under the robot get
+/// the footprint plane and those behind a rising face its top.
 inline std::shared_ptr<EsdfLayer> fill( const EsdfLayer &in, const Eigen::Isometry3d &robot_pose,
                                         double truncation )
 {
@@ -120,14 +117,14 @@ inline std::shared_ptr<EsdfLayer> fill( const EsdfLayer &in, const Eigen::Isomet
   const voxblox::LongIndexElement k_lo = detail::columnIndex( in, 0, 0, p.z() - kZBelow ).z();
   const voxblox::LongIndexElement k_hi = detail::columnIndex( in, 0, 0, p.z() + kZAbove ).z();
 
-  // Footprint plane: z(x, y) through the base origin, normal the base z axis.
+  // Through the base origin, normal to the base z axis
   const Eigen::Vector3d n = robot_pose.linear().col( 2 );
   const auto plane = [&]( double x, double y ) {
     return p.z() - ( n.x() * ( x - p.x() ) + n.y() * ( y - p.y() ) ) / std::max( n.z(), 0.2 );
   };
 
-  // Lines along the heading, one per voxel across the corridor; each line is a
-  // sequence of distinct columns from kCorridorBack behind to kCorridorAhead.
+  // One line of distinct columns along the heading per voxel across the
+  // corridor, from kCorridorBack behind to kCorridorAhead
   for ( double b = -kCorridorHalfWidth; b <= kCorridorHalfWidth + 1e-9; b += vs ) {
     std::vector<voxblox::GlobalIndex> cols;
     std::vector<double> along;
@@ -139,7 +136,7 @@ inline std::shared_ptr<EsdfLayer> fill( const EsdfLayer &in, const Eigen::Isomet
       cols.push_back( c );
       along.push_back( a );
     }
-    // Observed columns along the line ahead of the base: (along, surface height).
+    // (along, surface height) of the observed columns ahead of the base
     std::vector<std::pair<double, double>> seen;
     std::optional<double> face_top;
     double face_along = 0.0;

@@ -46,21 +46,18 @@ WholeBodyPlanningServer::WholeBodyPlanningServer(const rclcpp::Node::SharedPtr& 
 
   loadParameters();
 
-  // Publishers
   preprocessed_path_pub_ = node_->create_publisher<nav_msgs::msg::Path>("preprocessed_path", rclcpp::QoS(10).transient_local());
   goal_path_pub_ = node_->create_publisher<nav_msgs::msg::Path>("goal_path", rclcpp::QoS(10).transient_local());
   robot_state_pub_ = node_->create_publisher<moveit_msgs::msg::DisplayRobotState>("execution/goal_state", 10);
   position_deviation_pub_ = node_->create_publisher<std_msgs::msg::Float64>("execution/position_deviation", 10);
   orientation_deviation_pub_ = node_->create_publisher<std_msgs::msg::Float64>("execution/orientation_deviation", 10);
 
-  // Create SDF Model
-  // The esdf server runs on its own node which is spun by the map update thread
+  // The map update thread spins the ESDF server's own node
   esdf_node_ = std::make_shared<rclcpp::Node>(std::string(node_->get_name()) + "_esdf_server", node_->get_namespace());
   esdf_server_ = std::make_shared<voxblox::EsdfServer>(esdf_node_);
   sdf_model_ = std::make_shared<sdf_contact_estimation::SdfModel>(node_);
   sdf_model_->loadEsdf(esdf_server_->getEsdfMapPtr(), esdf_server_->getEsdfMaxDistance(), true);
 
-  // Create pose predictor
   // ShapeModel and SDFContactEstimation read their parameters from the node root
   auto shape_model = std::make_shared<sdf_contact_estimation::ShapeModel>(node_);
   auto sdf_pose_predictor = std::make_shared<sdf_contact_estimation::SDFContactEstimation>(node_, shape_model, sdf_model_);
@@ -80,28 +77,25 @@ WholeBodyPlanningServer::WholeBodyPlanningServer(const rclcpp::Node::SharedPtr& 
     track_offsets_ = sdf_contact_estimation::trackOffsets(main_track_points, 3);
   }
 
-  // After the robot model, so a throw while loading it cannot destroy a running thread.
+  // After the robot model, so a throw while loading it cannot destroy a running thread
   map_update_thread = std::make_unique<std::thread>(&WholeBodyPlanningServer::spinMapUpdate, this);
 
   try {
     joint_trajectory_client_ = rclcpp_action::create_client<FollowJointTrajectory>(
         node_, param_utils::param(*node_, "joint_trajectory_action", std::string("flipper_trajectory_controller/follow_joint_trajectory")));
 
-    // Connect vehicle controller action client
     RCLCPP_INFO_STREAM(node_->get_logger(), "Waiting for vehicle controller client..");
     driving_client_ = rclcpp_action::create_client<FollowPath>(node_, "/controller/follow_path");
     if (!driving_client_->wait_for_action_server(std::chrono::seconds(5))) {
       RCLCPP_ERROR_STREAM(node_->get_logger(), "Timed out waiting for driving action server.");
     }
 
-    // Create FollowPathServer
     follow_path_server_ = rclcpp_action::create_server<FollowPath>(
         node_, "follow_path",
         std::bind(&WholeBodyPlanningServer::followPathGoalCallback, this, std::placeholders::_1, std::placeholders::_2),
         std::bind(&WholeBodyPlanningServer::followPathCancelCallback, this, std::placeholders::_1),
         std::bind(&WholeBodyPlanningServer::followPathAcceptedCallback, this, std::placeholders::_1));
 
-    // Start subscribers
     path_sub_ = node_->create_subscription<nav_msgs::msg::Path>("simple_path_goal", 10,
         std::bind(&WholeBodyPlanningServer::pathCb, this, std::placeholders::_1));
     execute_sub_ = node_->create_subscription<std_msgs::msg::Empty>("execute_planned_trajectory", 10,
@@ -137,11 +131,10 @@ void WholeBodyPlanningServer::loadParameters()
   execution_orientation_tolerance_ = param_utils::param(*node_, "execution_orientation_tolerance", 0.0);
   trajectory_statistics_save_folder_ = param_utils::param(*node_, "trajectory_statistics_save_folder", std::string(""));
 
-  // Path following options (formerly part of the move_base_lite FollowPath goal)
   reverse_allowed_ = param_utils::param(*node_, "reverse_allowed", true);
   ignore_goal_orientation_ = param_utils::param(*node_, "ignore_goal_orientation", false);
 
-  // Dynamically reconfigurable parameters (former dynamic_reconfigure PlanningServer.cfg)
+  // Reconfigurable at runtime through parametersCallback
   enabled_ = param_utils::param(*node_, "enabled", true);
   auto_start_ = param_utils::param(*node_, "auto_start", true);
   continuous_planning_ = param_utils::param(*node_, "continuous_planning", false);
@@ -224,7 +217,6 @@ bool WholeBodyPlanningServer::loadTsdfFromPath(const std::string& tsdf_path)
 
 bool WholeBodyPlanningServer::planAndExecutePath(nav_msgs::msg::Path path_msg, bool replanning,
                                                  const std::shared_ptr<FollowPathServerGoalHandle>& goal) {
-  // Override path time with receive time
   if (override_path_time_ || rclcpp::Time(path_msg.header.stamp) == rclcpp::Time(0, 0u, node_->now().get_clock_type()))
     path_msg.header.stamp = node_->now();
 
@@ -236,7 +228,6 @@ bool WholeBodyPlanningServer::planAndExecutePath(nav_msgs::msg::Path path_msg, b
     replanning = false;
   }
 
-  // Preprocess path
   nav_msgs::msg::Path path_smoothed = preprocessPath(path_msg, path_sampling_resolution_);
 
   // A goal canceled or preempted while the path was preprocessed must not start an execution
@@ -354,14 +345,12 @@ bool WholeBodyPlanningServer::planAndExecutePathFull(const nav_msgs::msg::Path& 
 {
   RCLCPP_INFO_STREAM(node_->get_logger(), "Received new path, planning..");
 
-  // Path pre-processing
   nav_msgs::msg::Path path_slice = slicePath(path_msg, planning_horizon_);
   end_of_path_reached_ = (path_slice.poses.size() == path_msg.poses.size());
   if (end_of_path_reached_) {
     RCLCPP_INFO_STREAM(node_->get_logger(), "Slice reaches end of path");
   }
 
-  // Plan trajectory
   auto start = std::chrono::steady_clock::now();
   if(!generatePlan(path_slice, planned_trajectory_)) {
     RCLCPP_ERROR_STREAM(node_->get_logger(), "Planning failed.");
@@ -374,10 +363,10 @@ bool WholeBodyPlanningServer::planAndExecutePathFull(const nav_msgs::msg::Path& 
 
   rclcpp::Time start_time;
   if (replanning) {
-    // Trajectory has to start here in time, because planning takes time and robot might not be at the start state anymore
+    // Planning took time, so the trajectory starts at the path's stamp
     start_time = path_msg.header.stamp;
   } else {
-    // If this is the first trajectory, future-date the starting time, so we do not miss the first waypoint
+    // Slightly ahead, so the controllers do not miss the first waypoint
     start_time = node_->now() + rclcpp::Duration::from_seconds(0.1);
   }
 
@@ -421,7 +410,6 @@ void WholeBodyPlanningServer::planAndExecutePathContinuous(const nav_msgs::msg::
   RCLCPP_DEBUG_STREAM(node_->get_logger(), "Received new path, planning continuously..");
   waitForMap(path_msg);
 
-  // Path pre-processing
   const int trajectory_minimum_size = 4; // limited by time parameterization
   const int trajectory_overlap = 2;
   if (static_cast<int>(path_msg.poses.size()) < trajectory_minimum_size) {
@@ -431,13 +419,11 @@ void WholeBodyPlanningServer::planAndExecutePathContinuous(const nav_msgs::msg::
     return;
   }
 
-  // Collect results
   std::vector<whole_body_posture_optimization::PostureOptimizationResult> results;
   robot_trajectory::RobotTrajectoryPtr trajectory_fake_odom;
   std::vector<Eigen::Isometry3d> trajectory_world_poses;
   std::vector<size_t> trajectory_start_indices;
 
-  // Add start state
   whole_body_posture_optimization::PostureOptimizationResult start_result;
   {
     std::lock_guard<std::mutex> lock(current_robot_state_mutex_);
@@ -449,7 +435,7 @@ void WholeBodyPlanningServer::planAndExecutePathContinuous(const nav_msgs::msg::
   rclcpp::Time start_time;
   bool first_execution = true;
   robot_trajectory::RobotTrajectoryPtr trajectory;
-  int time_parameterization_count = 0; // Number of waypoints with time parameterization attached (index of the first waypoint without t/p)
+  int time_parameterization_count = 0; // Index of the first waypoint without timing
   Eigen::Vector2d fake_odom_pose = Eigen::Vector2d::Zero();
   nav_msgs::msg::Path target_path = path_msg;
   // Markers of planned waypoints wait until their trajectory is sent, so they never delay it
@@ -485,7 +471,6 @@ void WholeBodyPlanningServer::planAndExecutePathContinuous(const nav_msgs::msg::
       last_waypoint_planned_ = last_waypoint;
     }
 
-    // Compute optimized postures
     // An infeasible pose is retried while the robot drives the planned part (a newer map may make it
     // feasible), and for retry_time after that part ends
     std::vector<whole_body_posture_optimization::PostureOptimizationResult> optimization_results;
@@ -532,9 +517,8 @@ void WholeBodyPlanningServer::planAndExecutePathContinuous(const nav_msgs::msg::
                      optimization_results.empty() ? "no posture" : whole_body_posture_optimization::failureReason(optimization_results.back()));
       break;
     }
-    results.push_back(optimization_results.back()); // Use only the second (and last) result, first one is the start state
+    results.push_back(optimization_results.back()); // The first result is the start state
 
-    // Compute trajectories
     std::vector<Eigen::Isometry3d> trajectory_world_poses_tmp;
     std::vector<size_t> trajectory_start_indices_tmp;
     robot_trajectory::RobotTrajectory trajectory_fake_odom_part = optimizer_->computeTrajectory(optimization_results, fake_odom_pose, trajectory_world_poses_tmp, trajectory_start_indices_tmp);
@@ -542,7 +526,7 @@ void WholeBodyPlanningServer::planAndExecutePathContinuous(const nav_msgs::msg::
       abortExecution("Trajectory planning failed.", FollowPath::Result::INVALID_PATH, "no trajectory");
       break;
     }
-    // Extract current fake odom pose to initialize next trajectory
+    // The next part continues the fake odometry from here
     fake_odom_pose[0] = trajectory_fake_odom_part.getWayPoint(trajectory_fake_odom_part.getWayPointCount()-1).getVariablePosition("world_virtual_joint/trans_x");
     fake_odom_pose[1] = trajectory_fake_odom_part.getWayPoint(trajectory_fake_odom_part.getWayPointCount()-1).getVariablePosition("world_virtual_joint/trans_z");
 
@@ -561,8 +545,7 @@ void WholeBodyPlanningServer::planAndExecutePathContinuous(const nav_msgs::msg::
       trajectory_start_indices.push_back(trajectory_fake_odom->getWayPointCount() - 1);
     }
 
-    // Check if trajectory is long enough to perform time parameterization
-    // and covers enough distance to be executed by the vehicle controller
+    // Long enough for the time parameterization and for the follower
     if (static_cast<int>(trajectory_fake_odom->getWayPointCount()) < trajectory_minimum_size) {
       continue;
     }
@@ -574,33 +557,27 @@ void WholeBodyPlanningServer::planAndExecutePathContinuous(const nav_msgs::msg::
       }
     }
 
-    // Find index of slice start for time parameterization
     int time_parameterization_start_index = time_parameterization_count;
     time_parameterization_start_index = std::max(0, time_parameterization_start_index - trajectory_overlap);
-    // Check against minimum trajectory length
     if (static_cast<int>(trajectory_fake_odom->getWayPointCount()) - time_parameterization_start_index < trajectory_minimum_size) {
-      time_parameterization_start_index = static_cast<int>(trajectory_fake_odom->getWayPointCount()) - trajectory_minimum_size; // Cannot go below 0 because we check for that earlier
+      time_parameterization_start_index = static_cast<int>(trajectory_fake_odom->getWayPointCount()) - trajectory_minimum_size; // Not negative, checked above
     }
 
-    // Slice trajectory and world poses
     robot_trajectory::RobotTrajectory trajectory_slice(trajectory_fake_odom->getRobotModel(), trajectory_fake_odom->getGroupName());
     trajectory_slice.append(*trajectory_fake_odom, 0.0, time_parameterization_start_index);
     std::vector<Eigen::Isometry3d> trajectory_world_poses_slice(std::next(trajectory_world_poses.begin(), time_parameterization_start_index), trajectory_world_poses.end());
-    // Enforce bounds in slice (position, velocity, acceleration)
     for (size_t i = 0; i < trajectory_slice.getWayPointCount(); ++i) {
       trajectory_slice.getWayPointPtr(i)->enforceBounds();
       enforceAccelerationBounds(trajectory_slice.getWayPointPtr(i));
     }
-    // Compute time parameterization for the slice (outputs a deep copy)
+    // Outputs a deep copy
     auto timed_trajectory_slice = optimizer_->addTimeParameterization(trajectory_slice, trajectory_world_poses_slice);
     if (timed_trajectory_slice.empty() || timed_trajectory_slice.getDuration() == 0.0) {
       abortExecution("Time parameterization failed.", FollowPath::Result::INVALID_PATH, "no timing");
       break;
     }
-    // Mark all waypoints to have a time parameterization
     time_parameterization_count = static_cast<int>(trajectory_fake_odom->getWayPointCount());
 
-    // Slice unchanged part from previous trajectory and append new part
     if (!trajectory) {
       trajectory = std::make_shared<robot_trajectory::RobotTrajectory>(timed_trajectory_slice.getRobotModel(),
                                                                         timed_trajectory_slice.getGroup());
@@ -609,45 +586,40 @@ void WholeBodyPlanningServer::planAndExecutePathContinuous(const nav_msgs::msg::
     // A late waypoint (retries or slow planning) finds the robot waiting at the end of the trajectory sent last
     const bool waited = !first_execution &&
         node_->now() > start_time + rclcpp::Duration::from_seconds(trajectory_copy.getDuration());
-    trajectory->clear(); // Unfortunately, we can not delete waypoints, so we have to rebuild the trajectory
-    trajectory->append(trajectory_copy, 0.0, 0, time_parameterization_start_index); // old part
-    trajectory->append(timed_trajectory_slice, trajectory_copy.getWayPointDurationFromPrevious(time_parameterization_start_index)); // new part
+    trajectory->clear(); // RobotTrajectory cannot delete single waypoints
+    trajectory->append(trajectory_copy, 0.0, 0, time_parameterization_start_index);
+    trajectory->append(timed_trajectory_slice, trajectory_copy.getWayPointDurationFromPrevious(time_parameterization_start_index));
     if (waited) {
       start_time = startTimeAfterWait(*trajectory, trajectory_copy.getWayPointCount() - 1, node_->now());
     }
 
     RCLCPP_DEBUG_STREAM(node_->get_logger(), "Total trajectory duration: " << trajectory->getDuration() << " s");
 
-    // Set start time once after the first trajectory part has been computed
     if (first_execution) {
       first_execution = false;
-      // Check if there are controllers that can handle the execution before sending the first trajectory
       if (!joint_trajectory_client_->action_server_is_ready()) {
         abortExecution("No controllers found that could execute the trajectory.", FollowPath::Result::INVALID_CONTROLLER, "no controller");
         break;
       }
       if (replanning) {
-        // Trajectory has to start here in time, because planning takes time and robot might not be at the start state anymore
+        // Planning took time, so the trajectory starts at the path's stamp
         start_time = target_path.header.stamp;
       } else {
-        // If this is the first trajectory, future-date the starting time, so we do not miss the first waypoint
+        // Slightly ahead, so the controllers do not miss the first waypoint
         start_time = node_->now() + rclcpp::Duration::from_seconds(0.1);
       }
     }
 
-    // Check if trajectory end time is in the past
     rclcpp::Duration trajectory_duration = rclcpp::Duration::from_seconds(trajectory->getDuration());
     rclcpp::Time trajectory_end = start_time + trajectory_duration;
     rclcpp::Time now = node_->now();
     if (now > trajectory_end) {
       RCLCPP_ERROR_STREAM(node_->get_logger(), "Trajectory end time is in the past by " << (now - trajectory_end).seconds() <<
                       " s. Planning takes too long.");
-      // Fail and restart with a new path
       abortExecution("Planning time takes too long", FollowPath::Result::CONTROLLER_TIMED_OUT, "too slow");
       break;
     }
 
-    // Send trajectory
     saveTrajectoryStatistics(results, *trajectory, trajectory_start_indices, start_time, last_waypoint);
     bool sent;
     {
@@ -685,7 +657,7 @@ nav_msgs::msg::Path WholeBodyPlanningServer::preprocessPath(const nav_msgs::msg:
 {
   nav_msgs::msg::Path path_copy = path;
 
-  // Replace first pose with actual robot pose to account for driving direction and improved planning initialization
+  // The robot's pose gives the driving direction and the planning start
   geometry_msgs::msg::TransformStamped base_transform;
   if (getRobotPose(path.header.stamp, base_transform)) {
     path_copy.poses.front().pose.orientation = base_transform.transform.rotation;
@@ -695,7 +667,6 @@ nav_msgs::msg::Path WholeBodyPlanningServer::preprocessPath(const nav_msgs::msg:
     dropPosesNearStart(path_copy, path_sampling_resolution);
   }
 
-  // Re-sample and smooth path
   Pathsmoother3D path_smoother(reverse_allowed_, ignore_goal_orientation_);
   path_smoother.setSmoothedPathDiscretization(path_sampling_resolution);
   path_copy = path_smoother.smooth(path_copy, true);
@@ -715,7 +686,6 @@ bool WholeBodyPlanningServer::generatePlan(const nav_msgs::msg::Path& path_msg, 
   }
   sdf_model_->publishSdfMesh();
 
-  // *** Compute plan ***
   updateRobotPose(path_msg);
   auto results = optimizer_->findOptimalPostures(path_msg, current_robot_state_);
   if (optimizer_->markersSubscribed()) {
@@ -748,7 +718,6 @@ bool WholeBodyPlanningServer::executeTrajectory(const robot_trajectory::RobotTra
   trajectory_ = std::make_shared<robot_trajectory::RobotTrajectory>(trajectory, true);
   trajectory_start_time_ = start_time;
 
-  // Send goals simultaneously
   if (!executeJointTrajectory(trajectory, start_time)) {
     return false;
   }
@@ -792,7 +761,6 @@ void WholeBodyPlanningServer::followPathAcceptedCallback(const std::shared_ptr<F
   bool goal_preempted = false;
   {
     std::lock_guard<std::mutex> lock_goal(follow_path_goal_mutex_);
-    // Check if another goal exists
     if (followPathServerIsActive()) {
       abortActiveGoal("This goal has been preempted by a newer goal.", FollowPath::Result::NONE, "");
       goal_preempted = true;
@@ -801,7 +769,7 @@ void WholeBodyPlanningServer::followPathAcceptedCallback(const std::shared_ptr<F
     goal_markers_active_ = true;
   }
 
-  // Plan and execute in a separate thread to not block the executor
+  // Plans in its own thread, so the executor stays free
   if (goal_thread_ && goal_thread_->joinable()) {
     goal_thread_->join();
   }
@@ -829,7 +797,6 @@ rclcpp_action::CancelResponse WholeBodyPlanningServer::followPathCancelCallback(
   std::lock_guard<std::mutex> lock_goal(follow_path_goal_mutex_);
   if (goal_handle == follow_path_goal_) {
     RCLCPP_INFO_STREAM(node_->get_logger(), "Goal preempted, stopping vehicle");
-    // Cancel vehicle controller and stop moveit execution
     execution_completed_ = true;
     stopExecution();
     endGoalMarkers("");
@@ -897,7 +864,6 @@ bool WholeBodyPlanningServer::executeJointTrajectory(const robot_trajectory::Rob
 
 void WholeBodyPlanningServer::executeBaseTrajectory(const robot_trajectory::RobotTrajectory& trajectory, rclcpp::Time start_time)
 {
-  // Assemble driving plan
   nav_msgs::msg::Path path = extractPathFromTrajectory(trajectory, start_time);
   executeBaseTrajectory(path);
 }
@@ -1071,7 +1037,6 @@ void WholeBodyPlanningServer::followPathClientDoneCallback(const FollowPathClien
 
 void WholeBodyPlanningServer::followPathClientFeedbackCb(
     FollowPathClientGoalHandle::SharedPtr, const std::shared_ptr<const FollowPath::Feedback> &feedback) {
-  // Relay feedback
   std::lock_guard<std::mutex> lock_goal(follow_path_goal_mutex_);
   if (followPathServerIsActive()) {
     follow_path_goal_->publish_feedback(std::make_shared<FollowPath::Feedback>(*feedback));
@@ -1081,7 +1046,7 @@ void WholeBodyPlanningServer::followPathClientFeedbackCb(
 void WholeBodyPlanningServer::updateRobotPose(const nav_msgs::msg::Path& path)
 {
   Eigen::Isometry3d robot_pose_eigen;
-  // First pose is current pose of robot
+  // The first pose is the robot's current pose
   const geometry_msgs::msg::PoseStamped& robot_pose_msg = path.poses.front();
   tf2::fromMsg(robot_pose_msg.pose, robot_pose_eigen);
   whole_body_posture_optimization::updateMoveitRobotState(*current_robot_state_, robot_pose_eigen);
@@ -1105,7 +1070,6 @@ void WholeBodyPlanningServer::fillTerrain()
 bool WholeBodyPlanningServer::getRobotPose(const rclcpp::Time& stamp, geometry_msgs::msg::TransformStamped& transform) const
 {
   try {
-    // Get world transform
     transform = tf_buffer_->lookupTransform(map_frame_, base_frame_, stamp, rclcpp::Duration::from_seconds(0.1));
   }
   catch (tf2::TransformException &ex) {
@@ -1189,16 +1153,14 @@ void WholeBodyPlanningServer::executionWatchDog()
     Eigen::Isometry3d current_robot_pose;
     current_robot_pose = tf2::transformToEigen(current_robot_pose_stamped.transform);
 
-    // Find expected robot pose at current time
     rclcpp::Time now(current_robot_pose_stamped.header.stamp);
     rclcpp::Duration duration_after_start = now - trajectory_start_time_;
     int before_index, after_index;
-    double progress; // value between 0 and 1
+    double progress; // In [0, 1]
     trajectory_->findWayPointIndicesForDurationAfterStart(duration_after_start.seconds(), before_index, after_index, progress);
     const moveit::core::RobotState& before_state = trajectory_->getWayPoint(before_index);
     const moveit::core::RobotState& after_state = trajectory_->getWayPoint(after_index);
 
-    // Linear interpolation for position and orientation
     const Eigen::Isometry3d& before_pose = before_state.getJointTransform("world_virtual_joint");
     const Eigen::Isometry3d& after_pose = after_state.getJointTransform("world_virtual_joint");
 
@@ -1212,7 +1174,6 @@ void WholeBodyPlanningServer::executionWatchDog()
     Eigen::Isometry3d interpolated_pose(interpolated_orientation);
     interpolated_pose.translation() = interpolated_position;
 
-    // Compute full interpolated state and publish for visualization
     moveit::core::RobotState interpolated_state(trajectory_->getRobotModel());
     before_state.interpolate(after_state, progress, interpolated_state);
     whole_body_posture_optimization::updateMoveitRobotState(interpolated_state, interpolated_pose);
@@ -1231,11 +1192,9 @@ void WholeBodyPlanningServer::executionWatchDog()
     }
     robot_state_pub_->publish(robot_state_msg);
 
-    // Check position threshold
     double distance = (interpolated_pose.translation() - current_robot_pose.translation()).norm();
     bool position_out_of_limits = execution_position_tolerance_ > 0 && distance > execution_position_tolerance_;
 
-    // Check orientation threshold
     Eigen::Quaterniond current_orientation(current_robot_pose.linear());
     double angular_distance = interpolated_orientation.angularDistance(current_orientation);
     bool orientation_out_of_limits = execution_orientation_tolerance_ > 0 && angular_distance > execution_orientation_tolerance_;
@@ -1250,7 +1209,6 @@ void WholeBodyPlanningServer::executionWatchDog()
       stop_execution = true;
     }
 
-    // Publish deviation
     std_msgs::msg::Float64 deviation_msg;
     deviation_msg.data = distance;
     position_deviation_pub_->publish(deviation_msg);
@@ -1258,7 +1216,6 @@ void WholeBodyPlanningServer::executionWatchDog()
     orientation_deviation_pub_->publish(deviation_msg);
 
     if (stop_execution) {
-      // Stop execution and fail goal (with stuck)
       trajectory_lock.unlock();
       abortExecution("Deviation between planned robot pose and current pose exceeds threshold.", FollowPath::Result::FAILED_TO_MAKE_PROGRESS, "deviation");
       break;
@@ -1306,10 +1263,8 @@ void WholeBodyPlanningServer::waitUntilPlanningHorizonReached(const geometry_msg
     reconfigure_lock.unlock();
     do {
       too_far_away = false;
-      // Get current pose
       geometry_msgs::msg::TransformStamped robot_transform;
       if (getRobotPose(rclcpp::Time(0, 0u, RCL_ROS_TIME), robot_transform)) {
-        // Distance in x-y plane
         double distance = euclideanDistance2D<geometry_msgs::msg::Vector3, geometry_msgs::msg::Point>(robot_transform.transform.translation, planning_point);
         {
           std::lock_guard<std::mutex> lock(reconfigure_mutex_);
@@ -1333,13 +1288,11 @@ bool WholeBodyPlanningServer::updatePath(nav_msgs::msg::Path& old_path, const na
     return false;
   }
 
-  // Get current robot position
   geometry_msgs::msg::TransformStamped robot_transform;
   if (!getRobotPose(rclcpp::Time(0, 0u, RCL_ROS_TIME), robot_transform)) {
     return false;
   }
 
-  // Create slices
   nav_msgs::msg::Path new_slice = slicePathDirectDistance(new_path, robot_transform.transform.translation, planning_horizon_, true, 0);
   if (new_slice.poses.empty()) {
     // The whole new path lies within the horizon, a new execution plans it
@@ -1347,7 +1300,6 @@ bool WholeBodyPlanningServer::updatePath(nav_msgs::msg::Path& old_path, const na
   }
   nav_msgs::msg::Path old_slice = slicePathDirectDistance(old_path, robot_transform.transform.translation, planning_horizon_, false, current_path_index_);
 
-  // Check if slices connect well
   double slice_distance = euclideanDistance2D(old_slice.poses.back().pose.position, new_slice.poses.front().pose.position);
   bool slices_fit = slice_distance < path_stitching_tolerance_;
   if (slices_fit) {

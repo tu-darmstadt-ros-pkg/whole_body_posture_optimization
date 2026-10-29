@@ -29,8 +29,7 @@ void OptimizationParametersBase::registerParameter(const rclcpp::Node::SharedPtr
   range.from_value = min;
   range.to_value = max;
   descriptor.floating_point_range.push_back(range);
-  // Use the parameters interface directly: the rclcpp::Node facade applies the
-  // sub-namespace of sub-nodes in get_parameter (but not in declare_parameter)
+  // The interface, not the facade, see parameter_utils.h
   auto parameters = node->get_node_parameters_interface();
   if (!parameters->has_parameter(param_name)) {
     try {

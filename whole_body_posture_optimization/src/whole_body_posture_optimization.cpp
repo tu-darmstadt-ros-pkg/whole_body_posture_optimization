@@ -44,7 +44,6 @@ WholeBodyPostureOptimization::WholeBodyPostureOptimization(const rclcpp::Node::S
   flipper_optimization_ = std::make_shared<FlipperOptimization>(node_->create_sub_node("flipper_optimization"), robot_model_, pose_predictor_, prediction_diagnostics);
   arm_optimization_ = std::make_shared<ArmOptimization>(node_->create_sub_node("arm_optimization"), robot_model_, sdf_model_);
 
-  // Publishers
   trajectory_pub_ = node_->create_publisher<moveit_msgs::msg::DisplayTrajectory>("trajectory", rclcpp::QoS(10).transient_local());
   sparse_trajectory_pub_ = node_->create_publisher<moveit_msgs::msg::DisplayTrajectory>("sparse_trajectory", rclcpp::QoS(10).transient_local());
   sdf_pub_ = node_->create_publisher<voxblox_msgs::msg::Layer>("planning_sdf", rclcpp::QoS(10).transient_local());
@@ -56,7 +55,6 @@ WholeBodyPostureOptimization::WholeBodyPostureOptimization(const rclcpp::Node::S
 
 bool WholeBodyPostureOptimization::loadParameters(const rclcpp::Node::SharedPtr& node)
 {
-  // Set ros verbosity level to debug
   bool debug = param_utils::param(*node, param_prefix_ + "posture_optimization_debug", false);
   if (debug) {
     auto ret = rcutils_logging_set_logger_level(node->get_logger().get_name(), RCUTILS_LOG_SEVERITY_DEBUG);
@@ -128,7 +126,6 @@ robot_trajectory::RobotTrajectory WholeBodyPostureOptimization::computeOptimalTr
 std::vector<PostureOptimizationResult> WholeBodyPostureOptimization::findOptimalPostures(const nav_msgs::msg::Path& path,
                                                                                          const moveit::core::RobotStateConstPtr& start_state)
 {
-  // Iterate over path poses and run optimization
   path_pub_->publish(path);
   std::vector<PostureOptimizationResult> results;
   if (path.poses.empty()) {
@@ -144,8 +141,7 @@ std::vector<PostureOptimizationResult> WholeBodyPostureOptimization::findOptimal
     Eigen::Isometry3d pose;
     tf2::fromMsg(pose_msg.pose, pose);
     if (first && start_state) {
-      // We received a start state. The first pose of the path is the current pose,
-      // so the state does not need to be optimized
+      // The first pose is the start state's pose and is not optimized
       last_result.result_state = std::make_shared<moveit::core::RobotState>(*start_state);
       results.push_back(last_result);
       first = false;
@@ -168,7 +164,6 @@ std::vector<PostureOptimizationResult> WholeBodyPostureOptimization::findOptimal
     }
   }
 
-  // Publish sparse path
   robot_trajectory::RobotTrajectory sparse_trajectory(robot_model_->getMoveitRobotModel(), complete_robot_with_world_group_);
   for (const auto& result: results) {
     sparse_trajectory.addSuffixWayPoint(result.result_state, 1.0);
@@ -191,7 +186,7 @@ PostureOptimizationResult WholeBodyPostureOptimization::findOptimalPosture(const
   result.requested_pose = pose;
   result.init_joint_angles = init_joint_angles;
 
-  Eigen::Isometry3d estimated_pose = pose; // Estimated pose of the robot at the requested position
+  Eigen::Isometry3d estimated_pose = pose;
   if (previous_state) {
     // A level start raised onto the highest column settles perched on a tall block, the previous attitude settles climbing
     estimated_pose = sdf_contact_estimation::updatePoseFromLastResult(pose, previous_state->getJointTransform("world_virtual_joint"), true, true);
@@ -217,7 +212,6 @@ PostureOptimizationResult WholeBodyPostureOptimization::findOptimalPosture(const
     all_columns_on_surface = false;
   }
 
-  // Optimize flippers
   RCLCPP_INFO_STREAM(kLogger, "Estimated pose before optimization: " << poseToString(estimated_pose));
   FlipperOptimizationResult flipper_result = flipper_optimization_->optimize(estimated_pose, init_joint_angles, previous_state, last_solution);
   result.result_pose = flipper_result.pose;
@@ -229,7 +223,6 @@ PostureOptimizationResult WholeBodyPostureOptimization::findOptimalPosture(const
   result.stability_flipper_opt = flipper_result.stability;
   result.flipper_cost = flipper_result.final_cost;
 
-  // Optimize the arm
   if (flipper_result.support_polygon.contact_hull_points.size() > 2) {
     ArmOptimizationResult arm_result = arm_optimization_->optimize(init_joint_angles, flipper_result.support_polygon.contact_hull_points,
                                                                    flipper_result.pose, flipper_result.joint_state);
@@ -260,11 +253,9 @@ PostureOptimizationResult WholeBodyPostureOptimization::findOptimalPosture(const
     result.failure_reason = "no posture";
   }
 
-  // Save to full state
   robot_model_->updateRobotState(result.result_pose, result.result_joint_angles);
   result.result_state = std::make_shared<moveit::core::RobotState>(robot_model_->getMoveitRobotState());
 
-  // Publish results
   robot_model_->publishRobotState();
 
   STOP_TIMING_AVG
@@ -331,8 +322,7 @@ robot_trajectory::RobotTrajectory WholeBodyPostureOptimization::computeTrajector
 
   // "linear" interpolates the joints between the postures, enough without collisions between moving links
   const bool linear = trajectory_planner_name_ == "linear";
-  // Load the trajectory planner (kept as member: the loader must outlive all
-  // trajectories because their waypoints are allocated inside the plugin library)
+  // A member, see planner_plugin_loader_
   if (!linear && !planner_instance_) {
     planner_plugin_loader_ = std::make_unique<pluginlib::ClassLoader<planning_interface::PlannerManager>>("moveit_core", "planning_interface::PlannerManager");
     std::vector<std::string> available_planners = planner_plugin_loader_->getDeclaredClasses();
@@ -355,7 +345,7 @@ robot_trajectory::RobotTrajectory WholeBodyPostureOptimization::computeTrajector
     RCLCPP_INFO_STREAM(kLogger, "Using planning interface '" << planner_instance_->getDescription() << "'");
   }
 
-  // We use x/y position fields to track distance / rotation for time parameterization
+  // The fake odometry carries the travelled distance in trans_x and the yaw in trans_z
   double total_distance = odom_start[0];
   double total_rotation = odom_start[1];
   for (unsigned int i = 0; i < states.size()-1; i++) {
@@ -367,16 +357,13 @@ robot_trajectory::RobotTrajectory WholeBodyPostureOptimization::computeTrajector
     default_wp.min_corner.x = default_wp.min_corner.y = default_wp.min_corner.z = -1000;
     default_wp.max_corner.x = default_wp.max_corner.y = default_wp.max_corner.z = 1000;
 
-    // Set start state
     planning_scene->setCurrentState(*states[i]);
     moveit::core::robotStateToRobotStateMsg(*states[i], req.start_state);
 
-    // set goal state
     moveit_msgs::msg::Constraints goal_constraint = kinematic_constraints::constructGoalConstraints(*states[i+1], joint_model_group);
     req.goal_constraints.clear();
     req.goal_constraints.push_back(goal_constraint);
 
-    // compute trajectory from start to goal
     planning_interface::MotionPlanResponse res;
     if (linear) {
       res.trajectory = std::make_shared<robot_trajectory::RobotTrajectory>(robot_model_->getMoveitRobotModel(), complete_robot_group_);
@@ -396,8 +383,7 @@ robot_trajectory::RobotTrajectory WholeBodyPostureOptimization::computeTrajector
       }
     }
 
-    // The moveit trajectory planner can't handle/interpolate the virtual world joint
-    // So we do it ourselves and add the world virtual joint to all states
+    // MoveIt planners do not interpolate the virtual world joint, so it is interpolated here
     Eigen::Isometry3d start_pose = states[i]->getJointTransform("world_virtual_joint");
     Eigen::Isometry3d end_pose = states[i+1]->getJointTransform("world_virtual_joint");
 
@@ -411,22 +397,21 @@ robot_trajectory::RobotTrajectory WholeBodyPostureOptimization::computeTrajector
     world_poses.reserve(res.trajectory->getWayPointCount());
     for (unsigned int j = 0; j < res.trajectory->getWayPointCount()-1; j++) {
       double t = static_cast<double>(j) / (res.trajectory->getWayPointCount()-1);
-      // Compute interpolated world pose
       Eigen::Quaterniond interpolated_orientation = start_orientation.slerp(t, end_orientation);
       Eigen::Isometry3d interpolated_pose(interpolated_orientation);
       Eigen::Vector3d interpolated_position = start_position + t * position_diff;
       interpolated_pose.translation() = interpolated_position;
       world_poses.push_back(interpolated_pose);
 
-      // Compute accumulated distance in x and yaw to properly limit linear and rotational speed of the robot base
+      // So the timing bounds the base speed and yaw rate
       double distance = (t * position_diff).norm();
       Eigen::Quaterniond rotation_diff = start_orientation.inverse() * interpolated_orientation;
       Eigen::Vector3d euler_angles = quatToEuler(rotation_diff);
       double yaw_distance = euler_angles(0);
 
       Eigen::Isometry3d odom_fake_pose = Eigen::Isometry3d::Identity();
-      odom_fake_pose.translation().x() = total_distance + distance; // TODO this does not account for driving direction change
-      odom_fake_pose.translation().z() = total_rotation + yaw_distance; // We use translation z for rotation. I consider this a work-around, not a hack!
+      odom_fake_pose.translation().x() = total_distance + distance; // Unsigned, a reversal still adds distance
+      odom_fake_pose.translation().z() = total_rotation + yaw_distance;
       updateMoveitRobotState(*res.trajectory->getWayPointPtr(j), odom_fake_pose);
     }
     total_distance += position_diff.norm();
@@ -435,14 +420,11 @@ robot_trajectory::RobotTrajectory WholeBodyPostureOptimization::computeTrajector
     double yaw_distance = euler_angles(0);
     total_rotation += yaw_distance;
 
-    // Save start index of this trajectory part
     trajectory_start_indices.push_back(trajectory_fake_odom.getWayPointCount());
-    // Append trajectory parts to full trajectory
     if (i != states.size()-2) {
-      // Append to full trajectory (minus the end point, which would be a duplicate of the next start)
+      // Without the end point, which starts the next part
       trajectory_fake_odom.append(*res.trajectory, 0, 0, res.trajectory->getWayPointCount()-1);
     } else {
-      // Keep end point on last trajectory
       Eigen::Isometry3d odom_fake_pose = Eigen::Isometry3d::Identity();
       odom_fake_pose.translation().x() = total_distance;
       odom_fake_pose.translation().z() = total_rotation;
@@ -452,7 +434,7 @@ robot_trajectory::RobotTrajectory WholeBodyPostureOptimization::computeTrajector
     }
     trajectory_world_poses.insert(trajectory_world_poses.end(), world_poses.begin(), world_poses.end());
   }
-  trajectory_start_indices.push_back(trajectory_fake_odom.getWayPointCount() - 1); // push last index
+  trajectory_start_indices.push_back(trajectory_fake_odom.getWayPointCount() - 1);
   STOP_TIMING_AVG
 
 
@@ -468,10 +450,9 @@ robot_trajectory::RobotTrajectory WholeBodyPostureOptimization::addTimeParameter
                                 + ") does not match trajectory_world_poses size(" + std::to_string(trajectory_world_poses.size()) + ").");
   }
 
-  // Planning group of output trajectory must not contain world, because otherwise moveit wants a controller for floating joints
+  // Without the world joint, for which MoveIt would want a controller
   robot_trajectory::RobotTrajectory trajectory_out(robot_model_->getMoveitRobotModel(), complete_robot_group_);
 
-  // Perform time parameterization
   trajectory_processing::IterativeSplineParameterization time_parameterization(false);
   // The fake odometry carries the driven distance in trans_x and the yaw in trans_z
   std::unordered_map<std::string, double> base_limits;
@@ -486,10 +467,10 @@ robot_trajectory::RobotTrajectory WholeBodyPostureOptimization::addTimeParameter
     return trajectory_out;
   }
 
-  // Perform a deep copy before overwriting the world poses
+  // Deep copy, as the world poses are overwritten
   robot_trajectory::RobotTrajectory deep_copy(trajectory_fake_odom, true);
 
-  // Replace fake world-poses used for time-parameterization with actual world poses
+  // The real world poses replace the fake odometry
   for (unsigned int i = 0; i < deep_copy.getWayPointCount(); ++i) {
     updateMoveitRobotState(*deep_copy.getWayPointPtr(i), trajectory_world_poses[i]);
   }

@@ -53,12 +53,10 @@ int main(int argc, char** argv) {
   rclcpp::init(argc, argv);
   auto node = std::make_shared<rclcpp::Node>("manual_control_node");
 
-  // Load environment
   auto sdf_model_node = node->create_sub_node("sdf_map");
   auto sdf_model = std::make_shared<sdf_contact_estimation::SdfModel>(sdf_model_node);
   sdf_model->loadFromServer(sdf_model_node);
 
-  // Create pose predictor
   auto pose_predictor_name = param_utils::param(*node, "pose_predictor", std::string("sdf_contact_estimation::SDFContactEstimation"));
   hector_pose_prediction_interface::PosePredictor<double>::Ptr pose_predictor;
   if (pose_predictor_name == "sdf_contact_estimation::SDFContactEstimation") {
@@ -69,7 +67,6 @@ int main(int argc, char** argv) {
   } else if (pose_predictor_name == "hector_heightmap_pose_prediction::HeightmapPosePredictor") {
 #ifdef WBPO_HAVE_HEIGHTMAP
     auto heightmap_pub = node->create_publisher<grid_map_msgs::msg::GridMap>("heightmap", rclcpp::QoS(10).transient_local());
-    // Load heightmap
     std::string map_path;
     if (!param_utils::getParam(*node, "heightmap.map_bag_file_path", map_path)) {
       RCLCPP_ERROR_STREAM(node->get_logger(), "Could not load mandatory parameter 'heightmap.map_bag_file_path'");
@@ -103,7 +100,6 @@ int main(int argc, char** argv) {
 
   whole_body_posture_optimization::WholeBodyPostureOptimization po(node, pose_predictor, sdf_model);
 
-  // Load robot pose
   std::vector<double> requested_pose_vec = param_utils::param(*node, "robot_pose", std::vector<double>(6, 0));
   if (requested_pose_vec.size() != 6) {
     RCLCPP_WARN_STREAM(node->get_logger(), "Requested pose vector has wrong size (" << requested_pose_vec.size() << ") instead of 6. Using identity.");
@@ -116,24 +112,20 @@ int main(int argc, char** argv) {
 
   bool reset = true;
 
-  // Set default joint state
   active_joint_names_ = po.getRobotModel()->getActiveJointNames();
   state_ = po.getDefaultJointPositions();
   previous_state_ = state_;
   state_updated_ = true;
 
-  // Subscribers
   auto robot_pose_sub = node->create_subscription<geometry_msgs::msg::PoseStamped>("set_robot_pose", 10, &poseCB);
   auto joint_state_sub = node->create_subscription<sensor_msgs::msg::JointState>("/joint_states", 10, &stateCb);
 
-  // Update loop
   rclcpp::Rate rate(10);
   whole_body_posture_optimization::PostureOptimizationResult last_result;
   int loop_counter = 0;
   while (rclcpp::ok()) {
     rclcpp::spin_some(node);
-    // Periodically re-publish the current robot state so late-joining
-    // subscribers (e.g. RViz) always receive it
+    // Republished, so late subscribers get it
     if (++loop_counter % 10 == 0) {
       po.getRobotModel()->publishRobotState();
     }
@@ -143,8 +135,7 @@ int main(int argc, char** argv) {
         last_result = po.findOptimalPosture(robot_pose_, state_);
         reset = false;
       } else {
-        // Always initialize optimization from default joint position
-        // No movement penalty (do not use previous solution)
+        // From the default posture, without movement penalty
         last_result = po.findOptimalPosture(robot_pose_, state_);
       }
       if (po.markersSubscribed()) {
