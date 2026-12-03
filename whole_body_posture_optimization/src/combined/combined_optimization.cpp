@@ -201,7 +201,7 @@ CombinedOptimization::optimize( const std::vector<double> &initial_state,
   // Add constraints
   std::vector<std::string> collision_group_names = robot_model_->getCollisionGroupNames();
   std::vector<std::shared_ptr<ceres_nlopt_wrapper::CeresCostFunctionWrapper>> environment_constraints;
-  START_TIMING( "Env. collision const. creation" )
+  START_TIMING( "Env. collision const. creation" );
   // Environment collision constraints
   for ( const std::string &collision_link : collision_group_names ) {
     ROS_DEBUG_STREAM( "Creating environment collision constraints for link: " << collision_link );
@@ -221,10 +221,10 @@ CombinedOptimization::optimize( const std::vector<double> &initial_state,
     }
   }
   //  ROS_INFO_STREAM("Created " << environment_constraints.size() << " environment collision constraints.");
-  STOP_TIMING_AVG
+  STOP_TIMING_AVG;
 
   //  // self-collision tsdf constraints
-  START_TIMING( "Self-collision tsdf const. creation" )
+  START_TIMING( "Self-collision tsdf const. creation" );
   sdf_contact_estimation::publishTsdfSlice( robot_tsdf_pub_, robot_tsdf_, robot_pose );
   sdf_contact_estimation::SdfWrapper robot_base_tsdf;
   robot_base_tsdf.setTsdfMap( robot_tsdf_, self_collision_tsdf_truncation_distance_ );
@@ -253,10 +253,10 @@ CombinedOptimization::optimize( const std::vector<double> &initial_state,
     }
   }
   //  ROS_INFO_STREAM("Created " << self_collision_tsdf_constraints.size() << " self-collision tsdf constraints.");
-  STOP_TIMING_AVG
+  STOP_TIMING_AVG;
 
   // self-collision distance constraints
-  START_TIMING( "Self-collision const. creation" )
+  START_TIMING( "Self-collision const. creation" );
   std::vector<std::shared_ptr<ceres_nlopt_wrapper::CeresCostFunctionWrapper>> self_collision_constraints;
   // Create constraint for each unique link-pair
   for ( unsigned int i = 0; i < collision_group_names.size() - 1; i++ ) {
@@ -294,12 +294,12 @@ CombinedOptimization::optimize( const std::vector<double> &initial_state,
     }
   }
   //  ROS_INFO_STREAM("Created " << self_collision_constraints.size() << " self-collision constraints.");
-  STOP_TIMING_AVG
+  STOP_TIMING_AVG;
 
   // Fill in initial joint state (from previous time step)
   std::vector<double> parameters = jointVectorToParamVector( initial_state );
 
-  START_TIMING( "Combined optimization" )
+  START_TIMING( "Combined optimization" );
   double minf;
   auto start = std::chrono::high_resolution_clock::now();
   nlopt::result nlopt_result;
@@ -314,7 +314,7 @@ CombinedOptimization::optimize( const std::vector<double> &initial_state,
   } catch ( std::runtime_error e ) {
     ROS_ERROR_STREAM( "Optimization failed: " << e.what() );
   }
-  STOP_TIMING_AVG
+  STOP_TIMING_AVG;
 
   std::chrono::duration<double> elapsed = std::chrono::high_resolution_clock::now() - start;
   ROS_INFO_STREAM( "Combined optimization took "

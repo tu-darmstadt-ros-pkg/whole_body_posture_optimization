@@ -240,7 +240,7 @@ ArmOptimizationResult ArmOptimization::optimize( const std::vector<double> &init
     std::vector<std::size_t> param_idx_to_joint_idx =
         robot_model_->getActiveJointIndices( free_joints_ );
     std::vector<std::shared_ptr<ceres_nlopt_wrapper::CeresCostFunctionWrapper>> environment_constraints;
-    START_TIMING( "Env. collision const. creation" )
+    START_TIMING( "Env. collision const. creation" );
     // Environment collision constraints
     for ( const std::string &collision_link : collision_link_names_ ) {
       RCLCPP_DEBUG_STREAM( node_->get_logger(),
@@ -261,10 +261,10 @@ ArmOptimizationResult ArmOptimization::optimize( const std::vector<double> &init
                                        wrapper.get(), 1e-8 );
       }
     }
-    STOP_TIMING_AVG
+    STOP_TIMING_AVG;
 
     // self-collision tsdf constraints
-    START_TIMING( "Self-collision tsdf const. creation" )
+    START_TIMING( "Self-collision tsdf const. creation" );
     std::shared_ptr<voxblox::TsdfMap> tsdf = robot_model_->computeTsdfFromRobotModel(
         semi_static_link_names_, static_cast<float>( self_collision_tsdf_truncation_distance_ ),
         partial_robot_tsdf_, *full_state );
@@ -291,10 +291,10 @@ ArmOptimizationResult ArmOptimization::optimize( const std::vector<double> &init
                                        wrapper.get(), 1e-8 );
       }
     }
-    STOP_TIMING_AVG
+    STOP_TIMING_AVG;
 
     // self-collision distance constraints
-    START_TIMING( "Self-collision const. creation" )
+    START_TIMING( "Self-collision const. creation" );
     std::vector<std::shared_ptr<ceres_nlopt_wrapper::CeresCostFunctionWrapper>> self_collision_constraints;
     // Create constraint for each unique link-pair
     for ( unsigned int i = 0; i < collision_link_names_.size() - 1; i++ ) {
@@ -335,7 +335,7 @@ ArmOptimizationResult ArmOptimization::optimize( const std::vector<double> &init
         }
       }
     }
-    STOP_TIMING_AVG
+    STOP_TIMING_AVG;
 
     std::vector<double> parameters = jointVectorToParamVector( initial_angles );
     ceres_nlopt_wrapper::applyBounds( lower_bounds_, upper_bounds_, parameters );
@@ -366,7 +366,7 @@ ArmOptimizationResult ArmOptimization::optimize( const std::vector<double> &init
       }
     }
 
-    START_TIMING( "Arm optimization" )
+    START_TIMING( "Arm optimization" );
     double minf = std::nan( "" );
     auto start = std::chrono::high_resolution_clock::now();
     nlopt::result nlopt_result = nlopt::FAILURE;
@@ -403,7 +403,7 @@ ArmOptimizationResult ArmOptimization::optimize( const std::vector<double> &init
     RCLCPP_INFO_STREAM( node_->get_logger(), "Arm optimization final solution: "
                                                  << ceres_nlopt_wrapper::vecToString( parameters )
                                                  << ", cost: " << minf );
-    STOP_TIMING_AVG
+    STOP_TIMING_AVG;
 
     // Check for collisions in solution
     if ( !ceres_nlopt_wrapper::checkConstraints( parameters, environment_constraints, 0.001,

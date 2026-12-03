@@ -200,7 +200,7 @@ PostureOptimizationResult WholeBodyPostureOptimization::findOptimalPosture(
     const moveit::core::RobotStateConstPtr &previous_state,
     const moveit::core::RobotStateConstPtr &last_solution )
 {
-  START_TIMING( "findOptimalPostureSplit" )
+  START_TIMING( "findOptimalPostureSplit" );
   RCLCPP_INFO_STREAM( kLogger, "**********************************************" );
   RCLCPP_INFO_STREAM( kLogger, "Requested pose: " << poseToString( pose ) );
   RCLCPP_INFO_STREAM( kLogger, "**********************************************" );
@@ -290,7 +290,7 @@ PostureOptimizationResult WholeBodyPostureOptimization::findOptimalPosture(
 
   robot_model_->publishRobotState();
 
-  STOP_TIMING_AVG
+  STOP_TIMING_AVG;
 
   return result;
 }
@@ -346,7 +346,7 @@ robot_trajectory::RobotTrajectory WholeBodyPostureOptimization::computeTrajector
     std::vector<Eigen::Isometry3d> &trajectory_world_poses,
     std::vector<size_t> &trajectory_start_indices )
 {
-  START_TIMING( "Trajectory planning" )
+  START_TIMING( "Trajectory planning" );
   robot_trajectory::RobotTrajectory trajectory_fake_odom( robot_model_->getMoveitRobotModel(),
                                                           complete_robot_with_world_group_ );
   if ( states.size() < 2 ) {
@@ -488,7 +488,7 @@ robot_trajectory::RobotTrajectory WholeBodyPostureOptimization::computeTrajector
                                    world_poses.end() );
   }
   trajectory_start_indices.push_back( trajectory_fake_odom.getWayPointCount() - 1 );
-  STOP_TIMING_AVG
+  STOP_TIMING_AVG;
 
   return trajectory_fake_odom;
 }

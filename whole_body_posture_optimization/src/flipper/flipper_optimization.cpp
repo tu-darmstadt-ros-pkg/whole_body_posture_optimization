@@ -164,7 +164,7 @@ FlipperOptimization::optimize( const Eigen::Isometry3d &robot_pose,
   std::vector<double> parameters = mapListToSubset( *full_state, param_idx_to_jnt_idx_ );
   ceres_nlopt_wrapper::applyBounds( lower_bounds_, upper_bounds_, parameters );
   const std::vector<double> previous_parameters = parameters;
-  START_TIMING( "Flipper optimization" )
+  START_TIMING( "Flipper optimization" );
   auto start = std::chrono::high_resolution_clock::now();
 
   double custom_solver_minf = std::nan( "" );
@@ -215,7 +215,7 @@ FlipperOptimization::optimize( const Eigen::Isometry3d &robot_pose,
       }
     }
   }
-  STOP_TIMING_AVG
+  STOP_TIMING_AVG;
 
   std::chrono::duration<double> elapsed = std::chrono::high_resolution_clock::now() - start;
   RCLCPP_INFO_STREAM( node_->get_logger(),
