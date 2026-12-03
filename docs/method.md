@@ -24,9 +24,10 @@ library with offline demo nodes. `whole_body_planning_server` plans and executes
    ESDF and returns the pose, the contact points with their surface areas and normals, the support
    polygon and the force-angle stability of each polygon edge.
 4. **Flipper optimization (thesis Eq. 5.2).** NLopt minimizes the cost over the flipper angles
-   within the joint limits. GN_DIRECT searches globally with 120 evaluations. LN_SBPLX then refines
-   both the global result and the previous waypoint's posture with 40 evaluations each, and the
-   lower cost wins. A posture costs the largest double if its prediction fails, if the robot falls
+   within the joint limits. With the default Athena configuration, GN_DIRECT searches the front and
+   rear flipper pair with 100 evaluations. With `config/athena.yaml` alone, GN_DIRECT searches all
+   four flippers with 120 evaluations, LN_SBPLX then refines both the global result and the previous
+   waypoint's posture with 40 evaluations each, and the lower cost wins. A posture costs the largest double if its prediction fails, if the robot falls
    over, or if the settled pose moves more than `max_position_deviation` in x and y from the
    requested pose. The cost of a settled posture is the weighted sum of these terms:
    * Stability (Eq. 2 and 3, thesis Eq. 5.3 and 5.4): w(β) = a exp(b β + c) per support polygon
@@ -45,7 +46,7 @@ library with offline demo nodes. `whole_body_planning_server` plans and executes
      polygon, measured in force-angle stability.
    * Symmetry: the Lorentzian of the angle difference of each mirrored flipper pair.
    * Position deviation (the x, y move of the settled pose beyond 0.02 m) and regularization
-     towards a given solution. Both are disabled on Athena.
+     towards a given solution. Both are disabled in both Athena configurations.
 5. **Arm optimization.** On a robot with an arm, the arm joints then shift the centre of mass while
    the contacts stay fixed (paper Sec. 3.2 and 3.3). Athena and MARV have no arm and keep the
    flipper result.
@@ -172,7 +173,8 @@ The server also publishes `preprocessed_path` and `goal_path` (`nav_msgs/Path`),
 ## Configuration
 
 **Launch.** `whole_body_planning_server/launch/wbpo.launch.py` takes `params_file` (default
-`config/athena.yaml`), `overlays` (parameter files applied after it, `config/marv.yaml` for MARV),
+`config/athena.yaml`), `overlays` (parameter files applied after it, default
+`config/athena_asterix.yaml`, `config/marv.yaml` for MARV),
 `srdf_file`, `shape_config` (see [Robot configuration](#requirements)), `esdf_topic` and
 `use_sim_time`.
 
@@ -187,6 +189,27 @@ voxblox config of `sdf_dp_flipper_planner`.
 
 `config/athena.yaml` contains the parameters of all nodes in the server process: the server, its
 voxblox ESDF node and the MoveIt node. `config/marv.yaml` overrides them for MARV.
+
+Athena has two configurations. The default adds the overlay `config/athena_asterix.yaml`, which
+uses the solver and cost parameters of Oehler's Asterix configuration (`config/opt_asterix.yaml` of
+`whole_body_posture_optimization`). `overlays:=''` runs `config/athena.yaml` alone. On 24 arenas
+with 10 trials each, the Asterix configuration succeeded in 72 of 240 trials with ground truth
+sensing and 60 of 240 with noisy sensing, against 67 and 47 for `config/athena.yaml` alone. The
+tables below list the `config/athena.yaml` values. The overlay changes these keys:
+
+| Key | `athena_asterix.yaml` |
+| --- | --- |
+| `default_joint_state` | 0.0 (level) |
+| `flipper_optimization.joints` | fl, bl |
+| `flipper_optimization.coupled_joints` | fr, br, so the right flippers copy the left ones |
+| `flipper_optimization.solver` | GN_DIRECT, 100, `stopval` -1.0 |
+| `flipper_optimization.local_solver` | Disabled |
+| `stability_weight`, `stability_nominal_value`, `stability_temperature` | 1.0, 1.5, inf (mean over the edges) |
+| `roll_cost_weight` | 0.0 |
+| `movement_cost_weight`, `movement_temperature`, `lorentzian_sigma` | 0.1, 0.0 (maximum), 0.05 |
+| `transition_weight` | 0.0, so postures that leave the previous centre of mass outside the support polygon are rejected |
+| `symmetry_weight` | 0.0 |
+| `regularization_weight` | 0.1, without effect because the server passes no solution |
 
 | Key | Unit | Athena | Meaning |
 | --- | --- | --- | --- |
@@ -269,10 +292,10 @@ driving posture. The shape configuration should sample every link that can touch
   b = −2.6 from Table 1, so the cost decreases with β.
 * **Stability.** β is capped at `stability_nominal_value`, so postures above the cap differ only in
   the other terms. The edges are combined by a soft maximum with `stability_temperature` instead of
-  the mean of Eq. 2. With 0.01, the weakest edge dominates, because it decides whether the robot tips
-  over.
+  the mean of Eq. 2. In `config/athena.yaml`, 0.01 lets the weakest edge dominate, because it
+  decides whether the robot tips over.
 * **Movement.** A soft maximum with `movement_temperature` replaces the sum of Eq. 4 and the maximum
-  of thesis Eq. 5.5. A value of 0.05 is close to the maximum.
+  of thesis Eq. 5.5. The value 0.05 in `config/athena.yaml` is close to the maximum.
 * **Roll.** The roll term is the squared roll φ² instead of φ in thesis Eq. 5.16.
 * **Turning resistance.** The sum runs over all contacts, including chassis contacts, instead of the
   track patches of thesis Eq. 5.12.
@@ -286,7 +309,7 @@ driving posture. The shape configuration should sample every link that can touch
   equal cost on symmetric terrain stay symmetric.
 * **Settled pose.** A posture whose settled pose moved more than `max_position_deviation` in x and y
   is infeasible, because the robot would not be at the requested waypoint.
-* **Local refinement.** LN_SBPLX refines both the DIRECT result and the previous posture, because
+* **Local refinement.** In `config/athena.yaml`, LN_SBPLX refines both the DIRECT result and the previous posture, because
   the DIRECT grid rarely samples close to the previous posture.
 * **Start pose.** The publications estimate height, roll and pitch from the ground geometry and do
   not specify where this estimate starts. Here each prediction starts with the previous waypoint's

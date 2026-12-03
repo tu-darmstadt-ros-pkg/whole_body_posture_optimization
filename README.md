@@ -53,7 +53,9 @@ colcon test-result --verbose
 The server needs the robot's URDF on `robot_description`, a voxblox ESDF layer, TF from the path
 frame to `base_frame`, a `FollowJointTrajectory` controller for the flippers, and a nav2
 `FollowPath` server on `/controller/follow_path` that follows timed paths. `launch/wbpo.launch.py`
-starts the server with the Athena configuration and the SRDF publisher.
+starts the server with the Athena configuration and the SRDF publisher. The default Athena
+configuration is `config/athena.yaml` with the overlay `config/athena_asterix.yaml`, which uses the
+parameters of Oehler's Asterix configuration. `overlays:=''` runs `config/athena.yaml` alone.
 [Configuration](docs/method.md#configuration) lists the launch arguments and the demos.
 
 ```bash
@@ -97,4 +99,5 @@ The method is part of the [rough terrain locomotion
 benchmark](https://github.com/tu-darmstadt-ros-pkg/rough_terrain_locomotion_benchmark) as `wbpo`.
 Its method file is `methods/wbpo.yaml` in the `benchmark_methods` package.
 `benchmark_methods/launch/wbpo.launch.py` includes this package's `wbpo.launch.py` with
-`config/athena.yaml`, and on MARV adds the `config/marv.yaml` overlay.
+`config/athena.yaml`. On Athena it adds the `config/athena_asterix.yaml` overlay, on MARV the
+`config/marv.yaml` overlay.

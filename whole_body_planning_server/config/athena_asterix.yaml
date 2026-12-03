@@ -1,0 +1,46 @@
+# Athena overlay on athena.yaml with the solver and cost parameters Martin Oehler used on Asterix
+# (whole_body_posture_optimization/config/opt_asterix.yaml). Asterix moves its flippers as front
+# and rear pairs, so the right flippers copy the left ones. Cost terms that opt_asterix.yaml does
+# not have reproduce his cost: no symmetry pull, the hard transition check, the largest joint move
+# and the mean over the support polygon edges.
+/**:
+  ros__parameters:
+    # Level flippers, Asterix's default posture in Athena's joint convention
+    default_joint_state:
+      flipper_fl_joint: 0.0
+      flipper_fr_joint: 0.0
+      flipper_bl_joint: 0.0
+      flipper_br_joint: 0.0
+
+    flipper_optimization:
+      solver:
+        algorithm: GN_DIRECT
+        maxeval: 100
+        stopval: -1.0
+      local_solver:
+        enabled: false
+      joints: [flipper_fl_joint, flipper_bl_joint]
+      coupled_joints: [flipper_fr_joint, flipper_br_joint]
+      mirrored_joints: [flipper_fl_joint, flipper_bl_joint]
+      cost_parameters:
+        stability_weight: 1.0
+        stability_nominal_value: 1.5
+        stability_temperature: .inf
+        support_area_weight: 0.0
+        track_contact_weight: 8.0
+        track_contact_nominal_value: 0.2
+        body_contact_weight: 50.0
+        roll_cost_weight: 0.0
+        position_deviation_weight: 0.0
+        lorentzian_sigma: 0.05
+        movement_cost_weight: 0.1
+        movement_temperature: 0.0
+        turning_resistance_weight: 10.0
+        impact_weight: 3.0
+        num_pose_x_samples: 1.0
+        sample_step_pose_x: 0.01
+        pose_x_sigma: 0.03
+        risk_level: 0.8
+        regularization_weight: 0.1
+        symmetry_weight: 0.0
+        transition_weight: 0.0
