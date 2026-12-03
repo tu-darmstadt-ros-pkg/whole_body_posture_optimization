@@ -13,7 +13,7 @@ int main(int argc, char** argv) {
   try {
     driving_controller = std::make_unique<whole_body_planning_server::WholeBodyPlanningServer>(node);
   } catch (const std::exception& e) {
-    // Shut down while the robot model loaded.
+    // A shutdown while the robot model loads
     if (rclcpp::ok()) throw;
     RCLCPP_INFO(node->get_logger(), "Shut down during startup: %s", e.what());
     return 0;
@@ -25,7 +25,7 @@ int main(int argc, char** argv) {
     driving_controller->loadTsdfFromPath(tsdf_load_path);
   }
 
-  // Debug
+  // A straight test path on path_command
   nav_msgs::msg::Path path;
   path.header.stamp = node->now();
   path.header.frame_id = "world";

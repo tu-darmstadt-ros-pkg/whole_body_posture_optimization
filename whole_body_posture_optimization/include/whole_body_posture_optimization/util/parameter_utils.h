@@ -10,18 +10,14 @@
 namespace whole_body_posture_optimization {
 namespace param_utils {
 
-// Note: All functions use the node parameters interface directly instead of the
-// rclcpp::Node facade. The facade's get_parameter() applies the sub-namespace of
-// sub-nodes (while declare_parameter() does not), which breaks the manual
-// "<sub_ns>.<name>" prefix convention used throughout this stack.
+// The functions use the node parameters interface, since the rclcpp::Node facade's get_parameter() applies
+// the sub-namespace of sub-nodes and declare_parameter() does not, which breaks the "<sub_ns>.<name>" prefix.
 
-/// Returns the parameter prefix ("<sub_ns>." or "") for a (sub-)node.
-/// Parameters of sub-nodes are not namespaced automatically in ROS 2, so the
-/// sub-namespace is prepended to the parameter names manually (same convention
-/// as in sdf_contact_estimation).
+/// The parameter prefix "<sub_ns>." of a sub-node, "" for a node. ROS 2 does not namespace the parameters
+/// of sub-nodes, so the names carry it, as in sdf_contact_estimation.
 std::string paramPrefix(const rclcpp::Node& node);
 
-/// Mirrors ros::NodeHandle::param: declare if needed, return override or default.
+/// Declares the parameter if needed and returns its override or default_value
 template<typename T>
 T param(rclcpp::Node& node, const std::string& name, const T& default_value)
 {
@@ -45,7 +41,7 @@ T param(rclcpp::Node& node, const std::string& name, const T& default_value)
   return default_value;
 }
 
-/// Mirrors ros::NodeHandle::getParam: true only if the parameter was set by the user.
+/// Reads the parameter into value. False when it is neither declared nor overridden, value then stays
 template<typename T>
 bool getParam(rclcpp::Node& node, const std::string& name, T& value)
 {

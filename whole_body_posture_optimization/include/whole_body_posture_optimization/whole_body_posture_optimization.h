@@ -62,7 +62,7 @@ public:
                                const hector_pose_prediction_interface::PosePredictor<double>::Ptr& pose_predictor,
                                const sdf_contact_estimation::SdfModelPtr& sdf_model,
                                const sdf_contact_estimation::PredictionDiagnostics* prediction_diagnostics=nullptr);
-  bool loadParameters(const rclcpp::Node::SharedPtr& node); // set free parameters, etc
+  bool loadParameters(const rclcpp::Node::SharedPtr& node);
 
   std::shared_ptr<RobotModel> getRobotModel() const;
 
@@ -92,7 +92,6 @@ public:
    * @param opt_result Posture optimization results
    * @param trajectory_world_poses Interpolated base link poses in world frame for each waypoint of the returned trajectory
    * @param trajectory_start_indices Start index of the trajectory part of each input state
-   * @return
    */
   robot_trajectory::RobotTrajectory computeTrajectory(const std::vector<PostureOptimizationResult>& opt_result,
                                                       std::vector<Eigen::Isometry3d>& trajectory_world_poses,
@@ -109,7 +108,6 @@ public:
    * Adds time parameterization to a trajectory with virtual world link with fake odom poses.
    * @param trajectory_fake_odom Trajectory with fake odom poses
    * @param trajectory_world_poses Base link poses in world frame that are used for the final trajectory
-   * @return
    */
   robot_trajectory::RobotTrajectory addTimeParameterization(robot_trajectory::RobotTrajectory& trajectory_fake_odom,
                                                       const std::vector<Eigen::Isometry3d>& trajectory_world_poses);
@@ -140,13 +138,11 @@ private:
   std::shared_ptr<FlipperOptimization> flipper_optimization_;
   std::shared_ptr<RobotModel> robot_model_;
 
-  // Trajectory planner plugin. The class loader MUST outlive all trajectories:
-  // the waypoint states are allocated by code inside the planner plugin library,
-  // so unloading it (loader destruction) leaves dangling vtables behind.
+  // Outlives all trajectories, since the planner plugin allocates their waypoint states and unloading it
+  // would leave dangling vtables
   std::unique_ptr<pluginlib::ClassLoader<planning_interface::PlannerManager>> planner_plugin_loader_;
   planning_interface::PlannerManagerPtr planner_instance_;
 
-  // Parameters
   OptimizationType optimization_type_;
   moveit::core::RobotStatePtr default_joint_state_;
   std::vector<double> default_joint_state_vec_;
@@ -155,8 +151,7 @@ private:
   std::string complete_robot_group_;
   std::string complete_robot_with_world_group_;
   std::string trajectory_planner_name_;
-  /// Scaling factors (0, 1] applied to the joint velocity/acceleration limits
-  /// during time parameterization. Lower values result in slower trajectories.
+  /// In (0, 1], scale of the joint velocity and acceleration limits in the timing
   double max_velocity_scaling_factor_;
   /// [m/s], [rad/s] base limits of the time parameterization, 0 keeps the model limit
   double max_base_velocity_;

@@ -33,12 +33,10 @@ FlipperOptimization::FlipperOptimization(const rclcpp::Node::SharedPtr& node, co
                                                     : getIndexMap(robot_model_->getActiveJointNames(), std::vector<std::string>{joint}).front());
   }
 
-  // Create nlopt optimizer
   parameter_count_ = static_cast<unsigned int>(free_joints_.size());
   opt_server_ = std::make_shared<ceres_nlopt_wrapper::NloptParameterServer>(node_.get(), param_prefix_ + "solver", parameter_count_);
   enabled_ = param_utils::param(*node_, param_prefix_ + "solver.enabled", enabled_);
 
-  // Create custom solver
   bool custom_solver_enabled = param_utils::param(*node_, param_prefix_ + "custom_solver.enabled", false);
   std::string solver_name;
   if (custom_solver_enabled && param_utils::getParam(*node_, param_prefix_ + "custom_solver.algorithm", solver_name)) {
@@ -48,7 +46,6 @@ FlipperOptimization::FlipperOptimization(const rclcpp::Node::SharedPtr& node, co
     }
   }
 
-  // Initialize logging
   if (DataLog::getInstance().getTable("flipper_optimization").enabled()) {
     std::vector<std::string> data_labels = {
       "pose_x",
@@ -67,7 +64,6 @@ FlipperOptimization::FlipperOptimization(const rclcpp::Node::SharedPtr& node, co
     DataLog::getInstance().getTable("flipper_optimization").initialize(data_labels);
   }
 
-  // Set local optimizer
   bool use_local_solver = param_utils::param(*node_, param_prefix_ + "local_solver.enabled", false);
   if (use_local_solver) {
     local_opt_server_ = std::make_shared<ceres_nlopt_wrapper::NloptParameterServer>(node_.get(), param_prefix_ + "local_solver", parameter_count_);
@@ -112,17 +108,14 @@ FlipperOptimizationResult FlipperOptimization::optimize(const Eigen::Isometry3d 
                                                         const moveit::core::RobotStateConstPtr& previous_state,
                                                         const moveit::core::RobotStateConstPtr& last_solution)
 {
-  // Reset seed (for stochastic algorithms)
+  // Same results for stochastic algorithms
   nlopt_srand(0);
 
-  // Construct solver
   nlopt::opt& opt = opt_server_->getOptimizer();
 
-  // Define parameter bounds
   opt.set_lower_bounds(lower_bounds_);
   opt.set_upper_bounds(upper_bounds_);
 
-  // Set initial state in pose predictor
   const std::vector<double>* full_state;
   std::vector<double> previous_joint_angles;
   if (previous_state) {
@@ -138,7 +131,6 @@ FlipperOptimizationResult FlipperOptimization::optimize(const Eigen::Isometry3d 
   }
   pose_predictor_->robotModel()->updateJointPositions(initial_joint_update);
 
-  // Add objective function
   int verbosity_level = 0;
   FlipperRejections rejections;
   std::shared_ptr<ceres_nlopt_wrapper::CeresCostFunctionWrapper> objective;
@@ -158,7 +150,6 @@ FlipperOptimizationResult FlipperOptimization::optimize(const Eigen::Isometry3d 
   START_TIMING("Flipper optimization")
   auto start = std::chrono::high_resolution_clock::now();
 
-  // Custom solver
   double custom_solver_minf = std::nan("");
   if (custom_solver_) {
     custom_solver_->loadSettingsFromNlopt(opt);
@@ -168,7 +159,6 @@ FlipperOptimizationResult FlipperOptimization::optimize(const Eigen::Isometry3d 
   unsigned int custom_solver_iterations = objective->getEvaluations();
   double minf = custom_solver_minf;
 
-  // Nlopt solver
   nlopt::result nlopt_result = nlopt::FAILURE;
   try {
     if (enabled_) {
@@ -185,7 +175,7 @@ FlipperOptimizationResult FlipperOptimization::optimize(const Eigen::Isometry3d 
     RCLCPP_ERROR_STREAM(node_->get_logger(), "Flipper optimization failed (runtime error): " << e.what());
   }
 
-  // The global grid rarely samples near the previous posture, so refine from both
+  // The global search rarely samples near the previous posture, so refine from both
   if (local_opt_server_) {
     nlopt::opt local_opt = local_opt_server_->getOptimizer();
     local_opt.set_lower_bounds(lower_bounds_);
@@ -222,10 +212,8 @@ FlipperOptimizationResult FlipperOptimization::optimize(const Eigen::Isometry3d 
                        << ", touched unknown " << rejections.failed_touched_unknown << " of the failed");
   }
 
-  // Compose result
   FlipperOptimizationResult result;
   result.final_cost = minf;
-  // Fill in complete robot state with solution
   result.joint_state = *full_state;
   for (unsigned int i = 0; i < param_idx_to_jnt_idx_.size(); i++) {
     result.joint_state[param_idx_to_jnt_idx_[i]] = parameters[i];
@@ -236,7 +224,6 @@ FlipperOptimizationResult FlipperOptimization::optimize(const Eigen::Isometry3d 
     }
   }
 
-  // Estimate robot pose with solution
   std::unordered_map<std::string, double> final_joint_update;
   final_joint_update.reserve(free_joints_.size());
   for (size_t j = 0; j < free_joints_.size(); ++j) {
@@ -255,7 +242,6 @@ FlipperOptimizationResult FlipperOptimization::optimize(const Eigen::Isometry3d 
 
   RCLCPP_INFO(node_->get_logger(), "New robot position: [%f, %f, %f]", result.pose.translation()(0), result.pose.translation()(1), result.pose.translation()(2));
 
-  // Logging
   if (DataLog::getInstance().getTable("flipper_optimization").enabled()) {
     Eigen::VectorXd data(DataLog::getInstance().getTable("flipper_optimization").getDataSize());
     data << robot_pose.translation().x(),
@@ -274,7 +260,7 @@ FlipperOptimizationResult FlipperOptimization::optimize(const Eigen::Isometry3d 
     DataLog::getInstance().getTable("flipper_optimization").addData(data);
   }
 
-  // Write out probability distribution
+  // The CVaR's pose distribution around the solution
   if (DataLog::getInstance().getTable("_" + PROBABILITY_DISTRIBUTION_TABLE_NAME).enabled()) {
     const double range = 0.2;
     const double resolution = 0.001;

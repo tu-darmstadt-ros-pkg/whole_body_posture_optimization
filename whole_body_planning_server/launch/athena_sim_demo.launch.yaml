@@ -59,7 +59,7 @@ launch:
     - from: robot_description_semantic
       to: whole_body_planner/robot_description_semantic
 
-  # --- Ground seed: fill the ESDF hole under the robot at startup ---
+  # Ground seed: fill the ESDF hole under the robot at startup
 - node:
     pkg: whole_body_planning_server
     exec: ground_seed_publisher.py
@@ -79,9 +79,9 @@ launch:
     - from: pointcloud_1
       to: whole_body_planning_server_esdf_seed
 
-  # --- Whole-body planning server ---
+  # Whole-body planning server
   # Includes an internal voxblox ESDF server (<node>_esdf_server) fed by the
-  # self-filtered front lidar cloud (same input as sdf_dp_flipper_planner).
+  # self-filtered front lidar cloud.
   # Note: no explicit node name here! It would generate a process-wide __node
   # remap that also renames the internal esdf/moveit nodes (duplicate names).
   # The executable's default node name is whole_body_planning_server.
@@ -120,7 +120,7 @@ launch:
     - from: pointcloud_1
       to: whole_body_planning_server_esdf_seed
 
-  # --- Plan request markers (right-click -> Plan path) ---
+  # Plan request markers (right-click -> Plan path)
 - node:
     pkg: whole_body_posture_optimization
     exec: plan_goal_marker_node.py
@@ -140,7 +140,7 @@ launch:
     - name: goal_pose
       value: [2.0, 0.0, 0.3, 0.0]
 
-  # --- RViz (namespaced TF) ---
+  # RViz (namespaced TF)
 - node:
     pkg: rviz2
     exec: rviz2

@@ -37,10 +37,8 @@ FlipperMultiObjectiveCost::FlipperMultiObjectiveCost(const std::vector<std::stri
   if (previous_state) {
     prev_flipper_param_angles_ = getVariablePositions(previous_state, free_joints_);
     prev_pose_ = previous_state->getJointTransform("world_virtual_joint");
-    // Compute previous COM in world
     setJointPositions(prev_flipper_param_angles_);
     prev_com_ = prev_pose_ * pose_predictor->robotModel()->centerOfMass();
-    // Compute previous support polygon
     pose_predictor_->estimateSupportPolygon(hector_math::Pose<double>(prev_pose_), prev_support_polygon_);
     if (prev_support_polygon_.contact_hull_points.empty()) {
       RCLCPP_WARN_STREAM(rclcpp::get_logger("flipper_multi_objective_cost"), "Failed to compute previous support polygon. Cannot compute impact costs.");
@@ -50,10 +48,8 @@ FlipperMultiObjectiveCost::FlipperMultiObjectiveCost(const std::vector<std::stri
     last_solution_ = getVariablePositions(last_solution, free_joints_);
   }
 
-  // Create worker threads
   worker_pool_ = std::make_shared<WorkerThreadPool>(parameters_.num_pose_x_samples);
 
-  // Set up logging
   if (DataLog::getInstance().getTable("flipper_multi_objective_cost").enabled()) {
     std::vector<std::string> data_labels = free_joints;
     data_labels.emplace_back("offset_step");
@@ -109,8 +105,6 @@ double predictSettledPose(hector_pose_prediction_interface::PosePredictor<double
 
 bool FlipperMultiObjectiveCost::operator()(double const* const* flipper_angles, double* cost) const
 {
-  // *** Simulation ** //
-  // Update joint state
   std::vector<double> flipper_angles_vec(flipper_angles[0], flipper_angles[0] + free_joints_.size());
   setJointPositions(flipper_angles_vec);
 
@@ -121,7 +115,6 @@ bool FlipperMultiObjectiveCost::operator()(double const* const* flipper_angles, 
   if (num_pose_x_samples == 1) {
     cost[0] = evaluateCost(pose_, flipper_angles_vec);
   } else {
-    // Spawn worker threads
     std::vector<std::promise<double>> cost_promises(num_pose_x_samples);
     for (int offset_counter = 0; offset_counter < num_pose_x_samples; ++offset_counter) {
       double offset = (offset_counter - std::floor(num_pose_x_samples/2.0)) * parameters_.sample_step_pose_x;
@@ -132,13 +125,12 @@ bool FlipperMultiObjectiveCost::operator()(double const* const* flipper_angles, 
       });
     }
 
-    // Collect results
     std::vector<CostSample> samples;
     samples.reserve(num_pose_x_samples);
     for (int offset_counter = 0; offset_counter < num_pose_x_samples; ++offset_counter) {
       double offset = (offset_counter - std::floor(num_pose_x_samples/2.0)) * parameters_.sample_step_pose_x;
       auto cost_future = cost_promises[offset_counter].get_future();
-      double local_cost = cost_future.get(); // Blocks until available
+      double local_cost = cost_future.get();
       double rel_prob = gaussianDistribution(offset, 0.0, parameters_.pose_x_sigma);
       CostSample sample{local_cost, rel_prob};
       samples.emplace_back(sample);
@@ -195,13 +187,12 @@ ceres::CostFunction* FlipperMultiObjectiveCost::Create(const std::vector<std::st
 
 double FlipperMultiObjectiveCost::computeCVaR(std::vector<CostSample> samples, double risk_level) const
 {
-  // Sort by cost
   std::sort(samples.begin( ), samples.end( ),
             [ ]( const CostSample& lhs, const CostSample& rhs ) {
               return lhs.cost < rhs.cost;
             }
   );
-  // Cumulative probability density
+  // Cumulative distribution
   std::vector<double> cum_sum_rel_prob;
   cum_sum_rel_prob.reserve(samples.size());
   cum_sum_rel_prob.push_back(samples.front().relative_probability);
@@ -215,7 +206,6 @@ double FlipperMultiObjectiveCost::computeCVaR(std::vector<CostSample> samples, d
   // Value at risk
   auto it = std::upper_bound(cum_sum_rel_prob.begin(), cum_sum_rel_prob.end(), risk_level);
   size_t start_index = it - cum_sum_rel_prob.begin();
-  // Calculate weighted mean
   double sum = 0;
   double cvar = 0;
   for (size_t i = start_index; i < samples.size(); ++i) {
@@ -228,7 +218,6 @@ double FlipperMultiObjectiveCost::computeCVaR(std::vector<CostSample> samples, d
 
 double FlipperMultiObjectiveCost::evaluateCost(const Eigen::Isometry3d& pose_sample,
                                                const std::vector<double>& flipper_angles) const {
-  // Simulate contact
   hector_pose_prediction_interface::SupportPolygon<double> support_polygon;
   hector_pose_prediction_interface::ContactInformation<double> contact_information;
 
@@ -236,7 +225,7 @@ double FlipperMultiObjectiveCost::evaluateCost(const Eigen::Isometry3d& pose_sam
   double stability = predictSettledPose(*pose_predictor_, parameters_, pose_sample, result_pose, support_polygon, contact_information);
   Eigen::Isometry3d result_pose_eigen = result_pose.asTransform();
 
-  // Catch: Estimation failed or robot fell over
+  // The prediction failed or the robot fell over
   const bool failed = std::isnan(stability) || stability == -std::numeric_limits<double>::max();
   // Only with one pose sample, the samples of the CVaR path share the predictor's diagnostics
   const sdf_contact_estimation::PredictionDiagnostics* diagnostics =
@@ -266,7 +255,6 @@ double FlipperMultiObjectiveCost::evaluateCost(const Eigen::Isometry3d& pose_sam
     return std::numeric_limits<double>::max();
   }
 
-  // ** Transition costs ++ //
   double turning_resistance = 0;
   double transition_cost = 0.0;
   double movement_cost = 0.0;
@@ -287,13 +275,12 @@ double FlipperMultiObjectiveCost::evaluateCost(const Eigen::Isometry3d& pose_sam
       transition_cost = -prev_com_stability;
     }
 
-    // Compute rotation difference
     Eigen::Quaterniond start_orientation(prev_pose_.linear());
     Eigen::Quaterniond end_orientation(result_pose_eigen.linear());
     Eigen::Quaterniond rotation_diff = start_orientation.inverse() * end_orientation;
     Eigen::Vector3d euler_angles = quatToEuler(rotation_diff);
 
-    // Reduce impact force when tipping
+    // Impact, thesis Eq. 5.15
     if (parameters_.impact_weight != 0 && !prev_support_polygon_.contact_hull_points.empty()) {
       Eigen::Vector3d com = result_pose_eigen * pose_predictor_->robotModel()->centerOfMass();
       std::vector<double> curr_com_prev_polygon_stabilities =
@@ -301,21 +288,19 @@ double FlipperMultiObjectiveCost::evaluateCost(const Eigen::Isometry3d& pose_sam
       double curr_com_prev_polygon_stability = *std::min_element(curr_com_prev_polygon_stabilities.begin(), curr_com_prev_polygon_stabilities.end());
 
       if (curr_com_prev_polygon_stability < 0) {
-        // Tipping event, penalize tipping angle
         Eigen::Vector3d rel_pos = prev_pose_.inverse() * result_pose_eigen.translation();
         double backwards = rel_pos.x() > 0 ? 1.0 : -1.0;
-        double rotation_angle = backwards * euler_angles(1); // only penalize falling towards ground
+        double rotation_angle = backwards * euler_angles(1); // Positive when tipping towards the ground
         impact_cost = std::max(0.0, rotation_angle);
       }
     }
 
-    // Approximate work required to overcome the moment of turning resistance
-    // Assumes to robot to turn on the spot because the real ICC is unknown
+    // Work against the moment of turning resistance, thesis Eq. 5.13, turning on the spot
+    // because the real centre of rotation is unknown
     if (parameters_.turning_resistance_weight != 0) {
-      // Compute contact
       double total_contact_area = 0;
       for (const hector_pose_prediction_interface::ContactPointInformation<double>& point: contact_information.contact_points) {
-        Eigen::Vector3d p_base = result_pose_eigen.inverse() * point.point; // Transform from world to base link
+        Eigen::Vector3d p_base = result_pose_eigen.inverse() * point.point;
         double distance = p_base.block<2, 1>(0, 0).norm();
         turning_resistance += p_base.x() * point.surface_area * p_base.x() / distance;
         total_contact_area += point.surface_area;
@@ -325,11 +310,11 @@ double FlipperMultiObjectiveCost::evaluateCost(const Eigen::Isometry3d& pose_sam
       }
 
       double turning_angle = euler_angles(0);
-      turning_resistance *= std::abs(turning_angle); // moment of resistance * displacement = work required to overcome moment of resistance
+      turning_resistance *= std::abs(turning_angle);
     }
 
     if (parameters_.movement_cost_weight != 0) {
-      // Joint movement cost
+      // Thesis Eq. 5.5
       std::vector<double> joint_costs;
       joint_costs.reserve(prev_flipper_param_angles_.size());
       for (unsigned int idx = 0; idx < prev_flipper_param_angles_.size(); idx++) {
@@ -358,17 +343,14 @@ double FlipperMultiObjectiveCost::evaluateCost(const Eigen::Isometry3d& pose_sam
     }
   }
 
-  // *** State costs ** //
-  // Penalize deviation from requested position
   Eigen::Isometry3d original_to_estimated = pose_.inverse() * result_pose_eigen;
   double position_difference = original_to_estimated.translation().block<2,1>(0,0).norm();
-  double position_deviation_cost = std::max(0.0, position_difference - 0.02); // 2cm leeway
+  double position_deviation_cost = std::max(0.0, position_difference - 0.02); // [m] Leeway
 
-  // Penalize chassis roll angle
-  // We want the chassis to be upright
+  // Keeps the chassis upright
   double chassis_roll_angle = sdf_contact_estimation::rotToNormalizedRpy(result_pose_eigen.linear())[0];
 
-  // Stability cost
+  // Thesis Eq. 5.3 and 5.4
   double stability_cost = 0;
   if (parameters_.stability_weight != 0) {
     std::vector<double> transformed_edge_stabilities =  support_polygon.edge_stabilities;
@@ -384,18 +366,16 @@ double FlipperMultiObjectiveCost::evaluateCost(const Eigen::Isometry3d& pose_sam
     stability_cost = softMax(transformed_edge_stabilities, parameters_.stability_temperature);
   }
 
-  // Traction and fragile contacts costs
-  // Use track contact to approximate traction and penalize chassis contacts
+  // Traction, thesis Eq. 5.10, and chassis contact, thesis Eq. 5.14
   double track_contact_area = 0;
   double body_contact_area = 0;
   Eigen::Vector3d gravity_vector = Eigen::Vector3d::UnitZ();
   for (const hector_pose_prediction_interface::ContactPointInformation<double>& point: contact_information.contact_points) {
 
     if (point.link_type == hector_pose_prediction_interface::LinkType::Tracks) {
-      // Traction cost, Coulomb friction
-      if (point.surface_normal == Eigen::Vector3d::Zero()) continue; // No gradient
+      if (point.surface_normal == Eigen::Vector3d::Zero()) continue; // No ESDF gradient
       Eigen::Vector3d surface_normal = point.surface_normal.normalized();
-      double normal_force = gravity_vector.dot(surface_normal); // Value between 0 (low traction) and 1 (high traction)
+      double normal_force = gravity_vector.dot(surface_normal); // 1 on level ground
       // Above the track (a flipper under an open stair plate) or beside it (a block next to a flipper), clearly so for thin plates
       const double lateral = std::abs(result_pose_eigen.linear().col(1).dot(surface_normal));
       if (normal_force < -0.5 || lateral > 0.7) {
@@ -413,7 +393,7 @@ double FlipperMultiObjectiveCost::evaluateCost(const Eigen::Isometry3d& pose_sam
   if (parameters_.track_contact_nominal_value != 0) {
     track_contact_area = std::min(track_contact_area, parameters_.track_contact_nominal_value);
   }
-  track_contact_area *= -1; // Negative cost (reward)
+  track_contact_area *= -1; // A reward
 
   double support_area = 0;
   for (unsigned int i = 0; i < support_polygon.contact_hull_points.size(); ++i) {
@@ -421,9 +401,8 @@ double FlipperMultiObjectiveCost::evaluateCost(const Eigen::Isometry3d& pose_sam
     support_area += support_polygon.contact_hull_points[i].y() * support_polygon.contact_hull_points[j].x()
                     - support_polygon.contact_hull_points[i].x() * support_polygon.contact_hull_points[j].y();
   }
-  support_area *= -1; // Negative cost (reward)
+  support_area *= -1; // A reward
 
-  // Sum up cost terms
   double local_cost = + parameters_.support_area_weight * support_area
                       + parameters_.track_contact_weight * track_contact_area
                       + parameters_.body_contact_weight * body_contact_area

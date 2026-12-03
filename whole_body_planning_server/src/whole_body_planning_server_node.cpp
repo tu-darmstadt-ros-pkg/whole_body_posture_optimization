@@ -7,7 +7,7 @@ int main(int argc, char** argv) {
     whole_body_planning_server::WholeBodyPlanningServer planning_server(node);
     rclcpp::spin(node);
   } catch (const std::exception& e) {
-    // Shut down while the robot model loaded.
+    // A shutdown while the robot model loads
     if (rclcpp::ok()) throw;
     RCLCPP_INFO(node->get_logger(), "Shut down during startup: %s", e.what());
     return 0;

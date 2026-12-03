@@ -8,13 +8,7 @@
 
 namespace whole_body_posture_optimization {
 
-/**
- * @brief Base class for optimization parameter sets.
- *
- * Parameters are declared on the given (sub-)node under the node's sub-namespace
- * prefix and can be updated at runtime via the standard ROS 2 parameter
- * interface (replaces the ROS 1 ddynamic_reconfigure implementation).
- */
+/// Parameter set declared under the (sub-)node's prefix and updated at runtime through the ROS 2 parameters
 class OptimizationParametersBase {
 public:
   OptimizationParametersBase();

@@ -30,7 +30,7 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('params_file', default_value=os.path.join(config, 'athena.yaml'),
                               description='server and optimizer parameters'),
-        DeclareLaunchArgument('overlays', default_value='',
+        DeclareLaunchArgument('overlays', default_value=os.path.join(config, 'athena_asterix.yaml'),
                               description='parameter files applied after params_file, separated by spaces'),
         DeclareLaunchArgument('srdf_file', default_value=os.path.join(config, 'athena.srdf')),
         DeclareLaunchArgument('shape_config', default_value=os.path.join(config, 'athena_shape_config.yaml'),

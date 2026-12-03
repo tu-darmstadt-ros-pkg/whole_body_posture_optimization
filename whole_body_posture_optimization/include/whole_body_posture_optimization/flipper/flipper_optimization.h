@@ -55,7 +55,7 @@ private:
   bool enabled_;
   unsigned int parameter_count_;
   std::vector<std::string> free_joints_;
-  /// coupled_joints_[i] follows free_joints_[i]; empty entries follow nothing
+  /// coupled_joints_[i] follows free_joints_[i], an empty entry follows nothing
   std::vector<std::string> coupled_joints_;
   /// Free joint indices of mirrored flippers (mirrored_joints), each pair once
   std::vector<std::pair<size_t, size_t>> mirrored_pairs_;

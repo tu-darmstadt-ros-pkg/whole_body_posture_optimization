@@ -1,9 +1,9 @@
 # Whole-body planning server on Athena with four flippers and no arm.
-# One file for every node of the process: the server, its voxblox ESDF node
-# and its MoveItCpp node.
+# One file for every node of the process, the server, its voxblox ESDF node
+# and its MoveIt node.
 /**:
   ros__parameters:
-    # --- Planning server ---
+    # Planning server
     base_frame: base_footprint_link
     auto_start: true
     override_path_time: true
@@ -17,7 +17,7 @@
     execution_position_tolerance: 0.0
     execution_orientation_tolerance: 0.0
 
-    # --- ESDF: a voxblox layer on esdf_map_in ---
+    # ESDF, a voxblox layer on esdf_map_in
     world_frame: map
     tsdf_voxel_size: 0.05
     tsdf_voxels_per_side: 16
@@ -31,13 +31,13 @@
     publish_slices: false
     update_mesh_every_n_sec: 0.0
     truncation_distance: 2.0
-    # Unobserved terrain reads as ground, not as a drop
+    # Unobserved terrain around the robot reads as ground
     terrain_fill: true
     # [s] An infeasible pose is retried with newer maps until this long after the planned part ends (the first attempt without one)
     retry_time: 10.0
     publish_visualisation: false
 
-    # --- Pose prediction (sdf_contact_estimation) ---
+    # Pose prediction of sdf_contact_estimation
     max_iterations: 5
     iteration_contact_threshold: 0.025
     final_contact_threshold: 0.05
@@ -45,13 +45,12 @@
     chassis_contact_threshold: 0.025
     convexity_threshold: 0.2
 
-    # --- Posture optimization ---
+    # Posture optimization
     # Each prediction starts on the highest surface under these x, y pairs (base frame, under the main tracks)
     # within max_step_up above and max_step_down below the previous height
     surface_columns: [0.25, 0.105, 0.0, 0.105, -0.25, 0.105, 0.25, -0.105, 0.0, -0.105, -0.25, -0.105]
     max_step_up: 0.3
     max_step_down: 0.5
-    # Stowed
     default_joint_state:
       flipper_fl_joint: 1.5708
       flipper_fr_joint: 1.5708
@@ -65,10 +64,9 @@
     trajectory_planner: linear
     max_velocity_scaling_factor: 1.0
     max_acceleration_scaling_factor: 1.0
-    # 0.3 m/s outer track speed and 0.6 rad/s yaw rate
     max_base_velocity: 0.3
     max_base_yaw_velocity: 0.6
-    # The arc sdf_dp_flipper_planner uses on this robot; 1.5708 is stowed
+    # 1.5708 is stowed
     joint_limits:
       flipper_fl_joint: [-1.24, 1.5708]
       flipper_fr_joint: [-1.24, 1.5708]

@@ -20,8 +20,8 @@
 namespace whole_body_posture_optimization {
 
 struct ArmOptimizationResult {
-  std::vector<double> joint_angles; // optimal joint angles
-  Eigen::Vector3d center_of_mass = Eigen::Vector3d::Zero(); // optimal center of mass relative to base frame
+  std::vector<double> joint_angles;
+  Eigen::Vector3d center_of_mass = Eigen::Vector3d::Zero(); // In the base frame
   double stability = std::numeric_limits<double>::quiet_NaN();
   int iterations = 0;
   double optimization_time = 0.0;
@@ -58,7 +58,6 @@ private:
   std::vector<double> lower_bounds_;
   std::vector<double> upper_bounds_;
 
-  // Optimization parameters
   bool enabled_;
   std::string algorithm_;
   StabilityCostParameters stability_cost_params_;
@@ -70,7 +69,6 @@ private:
   std::vector<std::string> collision_link_names_;
   std::vector<std::string> self_collision_tsdf_link_names_;
 
-  // Collision parameters
   std::vector<std::string> self_collision_tsdf_allowed_links_;
   double environment_collision_default_padding_;
   std::map<std::string, double> environment_collision_padding_map_;

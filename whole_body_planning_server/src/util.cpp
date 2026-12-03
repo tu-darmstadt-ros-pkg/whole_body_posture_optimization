@@ -9,11 +9,9 @@ namespace whole_body_planning_server {
 
 nav_msgs::msg::Path slicePath(const nav_msgs::msg::Path& path, double distance)
 {
-  // Special case: always return original path if distance is <=0
   if (distance <= 0) {
     return path;
   }
-  // Sum up distance and add poses
   double current_distance = 0.0;
   nav_msgs::msg::Path path_slice;
   path_slice.header = path.header;
@@ -59,7 +57,6 @@ nav_msgs::msg::Path slicePathDirectDistance(const nav_msgs::msg::Path& path, con
 {
   int i;
   for (i = search_start_index; i < static_cast<int>(path.poses.size()); ++i) {
-    // Distance in x-y plane
     double distance = euclideanDistance2D(p0, path.poses[i].pose.position);
     if (distance > distance_limit) break;
   }

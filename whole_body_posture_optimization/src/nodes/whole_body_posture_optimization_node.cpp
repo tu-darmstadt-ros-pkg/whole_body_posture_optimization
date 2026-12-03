@@ -49,25 +49,21 @@ bool isNullQuaternion(const geometry_msgs::msg::Quaternion& quat) {
 }
 
 nav_msgs::msg::Path createStraightPath(const geometry_msgs::msg::PoseStamped& start, const geometry_msgs::msg::PoseStamped& goal, double step) {
-  // Compute steps
   Eigen::Vector3d start_position, goal_position;
   tf2::fromMsg(start.pose.position, start_position);
   tf2::fromMsg(goal.pose.position, goal_position);
   Eigen::Vector3d position_difference = goal_position - start_position;
   int num_points = std::floor(position_difference.norm() / step);
 
-  // Set up path
   nav_msgs::msg::Path path;
   path.header.frame_id = start.header.frame_id;
   path.poses.reserve(num_points+1);
   geometry_msgs::msg::PoseStamped pose;
-  pose.header.frame_id = start.header.frame_id; // frame_id should be the same for every pose and path
+  pose.header.frame_id = start.header.frame_id;
 
-  // Compute orientation on path
   Eigen::Vector3d position_difference_no_z = position_difference;
   position_difference_no_z.z() = 0;
 
-  // Compute angle between start orientation and path
   double backwards;
   if (isNullQuaternion(start.pose.orientation)) {
     backwards = 1.0;
@@ -79,15 +75,13 @@ nav_msgs::msg::Path createStraightPath(const geometry_msgs::msg::PoseStamped& st
     backwards = angle_to_path < M_PI_2 ? 1.0 : -1.0;
   }
 
-  // Path orientation points x-axis to goal (in 2D)
+  // x towards the goal in the plane
   Eigen::Quaterniond path_orientation;
   path_orientation.setFromTwoVectors(backwards * Eigen::Vector3d::UnitX(), position_difference_no_z);
   pose.pose.orientation = tf2::toMsg(path_orientation);
 
-  // Fill path
-  path.poses.emplace_back(start); // Use start orientation for this one
+  path.poses.emplace_back(start);
   if (isNullQuaternion(start.pose.orientation)) {
-    // If start orientation is not set, point to goal
     path.poses.back().pose.orientation = pose.pose.orientation;
   }
   for (int i = 1; i < num_points; ++i) {
@@ -98,15 +92,13 @@ nav_msgs::msg::Path createStraightPath(const geometry_msgs::msg::PoseStamped& st
   }
   path.poses.emplace_back(goal);
   if (isNullQuaternion(goal.pose.orientation)) {
-    // If goal orientation is not set, point to goal
     path.poses.back().pose.orientation = pose.pose.orientation;
   }
   return path;
 }
 
-// This function assumes, that the last pose of the base path matches the first pose of the path to append
+/// Appends to_append without its first pose, which must equal the last pose of base_path
 void appendPath(nav_msgs::msg::Path& base_path, const nav_msgs::msg::Path& to_append) {
-  // Paths should at least contain start and goal
   if (to_append.poses.size() < 2) {
     RCLCPP_WARN_STREAM(rclcpp::get_logger("whole_body_posture_optimization_node"), "Path is shorter than 2");
     return;
@@ -115,7 +107,6 @@ void appendPath(nav_msgs::msg::Path& base_path, const nav_msgs::msg::Path& to_ap
     base_path.poses = to_append.poses;
   } else {
     base_path.poses.reserve(base_path.poses.size() + to_append.poses.size() - 1);
-    // Skip first pose because we assume it is identical to the last pose of the base path
     for (size_t i = 1; i < to_append.poses.size(); ++i) {
       base_path.poses.emplace_back(to_append.poses[i]);
     }
@@ -124,12 +115,10 @@ void appendPath(nav_msgs::msg::Path& base_path, const nav_msgs::msg::Path& to_ap
 }
 
 nav_msgs::msg::Path createPath(const nav_msgs::msg::Path& sparse_path, double path_step=0.05) {
-  // Just return short paths
   if (sparse_path.poses.size() < 2) {
     return sparse_path;
   }
 
-  // Connect the given points with straight paths
   nav_msgs::msg::Path dense_path;
   dense_path.header = sparse_path.header;
   for (size_t i = 0; i < sparse_path.poses.size() - 1; ++i) {
@@ -164,27 +153,23 @@ int main(int argc, char** argv) {
   rclcpp::init(argc, argv);
   auto node = std::make_shared<rclcpp::Node>("whole_body_posture_optimization_node");
 
-  // Subscribers
   default_path_resolution = param_utils::param(*node, "path_step", 0.05);
   auto sparse_path_sub = node->create_subscription<nav_msgs::msg::Path>("sparse_goal_path", 10, &sparsePathReceivedCallback);
   auto path_sub = node->create_subscription<nav_msgs::msg::Path>("goal_path", 10, &pathReceivedCallback);
 
-  // Load environment
   auto sdf_model_node = node->create_sub_node("sdf_map");
   auto sdf_model = std::make_shared<sdf_contact_estimation::SdfModel>(sdf_model_node);
   sdf_model->loadFromServer(sdf_model_node);
 
-  // Create pose predictor
   std::string pose_predictor_name = param_utils::param(*node, "pose_predictor", std::string("sdf_contact_estimation::SDFContactEstimation"));
   hector_pose_prediction_interface::PosePredictor<double>::Ptr pose_predictor;
   if (pose_predictor_name == "sdf_contact_estimation::SDFContactEstimation") {
-    // Note: ShapeModel and SDFContactEstimation read their parameters from the node root
-    // (same convention as the ported sdf_contact_estimation_node).
+    // ShapeModel and SDFContactEstimation read their parameters from the node root
     sdf_contact_estimation::ShapeModelPtr shape_model;
     try {
       shape_model = std::make_shared<sdf_contact_estimation::ShapeModel>(node);
     } catch (const std::exception& e) {
-      // Shut down while the robot model loaded.
+      // A shutdown while the robot model loads
       if (rclcpp::ok()) throw;
       RCLCPP_INFO(node->get_logger(), "Shut down during startup: %s", e.what());
       return 0;
@@ -195,7 +180,6 @@ int main(int argc, char** argv) {
   } else if (pose_predictor_name == "hector_heightmap_pose_prediction::HeightmapPosePredictor") {
 #ifdef WBPO_HAVE_HEIGHTMAP
     auto heightmap_pub = node->create_publisher<grid_map_msgs::msg::GridMap>("heightmap", rclcpp::QoS(10).transient_local());
-    // Load heightmap
     std::string map_path;
     if (!param_utils::getParam(*node, "heightmap.map_bag_file_path", map_path)) {
       RCLCPP_ERROR_STREAM(node->get_logger(), "Could not load mandatory parameter 'heightmap.map_bag_file_path'");
@@ -227,7 +211,6 @@ int main(int argc, char** argv) {
     return 0;
   }
 
-  // Initialize logging
   std::string logging_folder = param_utils::param(*node, "flipper_optimization_logging_folder", std::string(""));
   if (!logging_folder.empty()) {
     DataLog::getInstance().getTable("flipper_optimization").enableLogging();
@@ -236,27 +219,23 @@ int main(int argc, char** argv) {
 
   whole_body_posture_optimization::WholeBodyPostureOptimization po(node, pose_predictor, sdf_model);
 
-  // Create path from parameters
   path_ = createPathFromParameters(*node);
   new_path_received_ = !path_.poses.empty();
 
   std::string trajectory_statistics_save_folder;
   bool save_trajectory_statistics = param_utils::getParam(*node, "trajectory_statistics_save_folder", trajectory_statistics_save_folder);
 
-  // Spin and wait for new paths
   rclcpp::Rate rate(10.0);
   while (rclcpp::ok()) {
     rclcpp::spin_some(node);
     if (new_path_received_) {
       DataLog::getInstance().getTable("flipper_optimization").clear();
-      // Compute optimal postures
       auto result = po.findOptimalPostures(path_);
       po.publishMarkers(path_, result);
       std::vector<size_t> trajectory_start_indices;
       auto trajectory = po.computeTimedTrajectory(result, trajectory_start_indices);
       po.publishTrajectory(trajectory);
 
-      // Print and save results
       whole_body_posture_optimization::WholeBodyPostureOptimization::printResultInfo(result);
       whole_body_posture_optimization::Timing::printTimeInfos();
       if (!logging_folder.empty()) {

@@ -87,9 +87,9 @@ private:
   urdf::ModelInterfaceSharedPtr urdf_model_;
   moveit::core::RobotModelPtr moveit_robot_model_;
 
-  /// Contains all joints (revolute, prismatic, fixed, continuous, mimic)
+  /// All joints, fixed and mimic included
   std::vector<std::string> joint_names_;
-  /// Only active joints (no fixed, no mimic)
+  /// Active joints, without fixed and mimic
   std::vector<std::string> active_joint_names_;
 
 

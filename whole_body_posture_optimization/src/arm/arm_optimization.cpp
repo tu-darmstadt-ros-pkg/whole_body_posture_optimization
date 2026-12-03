@@ -46,7 +46,6 @@ ArmOptimization::ArmOptimization(const rclcpp::Node::SharedPtr& node, const std:
     }
   }
 
-  // Initialize logging
   if (DataLog::getInstance().getTable("arm_optimization").enabled()) {
     std::vector<std::string> data_labels = {
       "pose_x",
@@ -60,13 +59,10 @@ ArmOptimization::ArmOptimization(const rclcpp::Node::SharedPtr& node, const std:
     DataLog::getInstance().getTable("arm_optimization").initialize(data_labels);
   }
 
-  //Publisher
   robot_tsdf_pub_ = node_->create_publisher<sensor_msgs::msg::PointCloud2>("robot_tsdf", rclcpp::QoS(10).transient_local());
 
-  // Create nlopt optimizer
   opt_server_ = std::make_shared<ceres_nlopt_wrapper::NloptParameterServer>(node_.get(), param_prefix_ + "solver", free_joints_.size());
 
-  // Set local optimizer
   bool use_local_solver = param_utils::param(*node_, param_prefix_ + "local_solver.enabled", false);
   if (use_local_solver) {
     local_opt_server_ = std::make_shared<ceres_nlopt_wrapper::NloptParameterServer>(node_.get(), param_prefix_ + "local_solver", free_joints_.size());
@@ -182,7 +178,6 @@ ArmOptimizationResult ArmOptimization::optimize(const std::vector<double>& initi
 {
   ArmOptimizationResult result;
 
-  // Set initial state in pose predictor
   const std::vector<double>* full_state;
   if (!previous_joint_angles.empty()) {
     full_state = &previous_joint_angles;
@@ -192,7 +187,6 @@ ArmOptimizationResult ArmOptimization::optimize(const std::vector<double>& initi
 
   result.joint_angles = *full_state;
 
-  // immediately return if there are no contact points with the ground (error)
   if (contact_hull_points.empty()) {
     RCLCPP_ERROR_STREAM(node_->get_logger(), "No contact points with the ground, aborting arm optimization.");
     result.stability = -1;
@@ -207,11 +201,9 @@ ArmOptimizationResult ArmOptimization::optimize(const std::vector<double>& initi
       opt.set_local_optimizer(local_opt); // makes a copy
     }
 
-    // Define parameter bounds
     opt.set_lower_bounds(lower_bounds_);
     opt.set_upper_bounds(upper_bounds_);
 
-    // Add objective function
     ceres_nlopt_wrapper::OptimizationHistory history;
 
     std::vector<double> previous_parameters;
@@ -225,7 +217,6 @@ ArmOptimizationResult ArmOptimization::optimize(const std::vector<double>& initi
     stability_cost.enableNanCheck(true);
     opt.set_min_objective(ceres_nlopt_wrapper::CeresCostFunctionWrapper::wrap, &stability_cost);
 
-    // Add constraints
     opt.remove_inequality_constraints();
     std::vector<std::size_t> param_idx_to_joint_idx = robot_model_->getActiveJointIndices(free_joints_);
     std::vector<std::shared_ptr<ceres_nlopt_wrapper::CeresCostFunctionWrapper>> environment_constraints;
@@ -301,7 +292,6 @@ ArmOptimizationResult ArmOptimization::optimize(const std::vector<double>& initi
     }
     STOP_TIMING_AVG
 
-    // Fill in initial joint state
     std::vector<double> parameters = jointVectorToParamVector(initial_angles);
     ceres_nlopt_wrapper::applyBounds(lower_bounds_, upper_bounds_, parameters);
 
@@ -379,7 +369,6 @@ ArmOptimizationResult ArmOptimization::optimize(const std::vector<double>& initi
         RCLCPP_WARN_STREAM(node_->get_logger(), violation.toString());
       }
     }
-    // Compose result
     for (unsigned int i = 0; i < parameters.size(); i++) {
       result.joint_angles[param_idx_to_jnt_idx_[i]] = parameters[i];
     }
@@ -397,7 +386,6 @@ ArmOptimizationResult ArmOptimization::optimize(const std::vector<double>& initi
     result.stability = -std::numeric_limits<double>::max();
   }
 
-  // Logging
   if (DataLog::getInstance().getTable("arm_optimization").enabled()) {
     Eigen::VectorXd data(DataLog::getInstance().getTable("arm_optimization").getDataSize());
     data << robot_pose.translation().x(),
