@@ -4,14 +4,14 @@
 #include <limits>
 #include <string>
 
-#include <rclcpp/rclcpp.hpp>
-#include <nav_msgs/msg/path.hpp>
-#include <visualization_msgs/msg/marker_array.hpp>
 #include <moveit_msgs/msg/display_trajectory.hpp>
+#include <nav_msgs/msg/path.hpp>
+#include <rclcpp/rclcpp.hpp>
+#include <visualization_msgs/msg/marker_array.hpp>
 #include <voxblox_msgs/msg/layer.hpp>
 
-#include <pluginlib/class_loader.hpp>
 #include <moveit/planning_interface/planning_interface.hpp>
+#include <pluginlib/class_loader.hpp>
 
 #include <hector_pose_prediction_interface/pose_predictor.h>
 #include <sdf_contact_estimation/sdf/sdf_model.h>
@@ -22,12 +22,10 @@
 
 #include <moveit/robot_trajectory/robot_trajectory.hpp>
 
-namespace whole_body_posture_optimization {
+namespace whole_body_posture_optimization
+{
 
-enum OptimizationType {
-  SPLIT,
-  COMBINED
-};
+enum OptimizationType { SPLIT, COMBINED };
 
 struct PostureOptimizationResult {
   Eigen::Isometry3d requested_pose = Eigen::Isometry3d::Identity();
@@ -56,36 +54,44 @@ struct PostureOptimizationResult {
   std::string failure_reason;
 };
 
-class WholeBodyPostureOptimization {
+class WholeBodyPostureOptimization
+{
 public:
-  WholeBodyPostureOptimization(const rclcpp::Node::SharedPtr& node,
-                               const hector_pose_prediction_interface::PosePredictor<double>::Ptr& pose_predictor,
-                               const sdf_contact_estimation::SdfModelPtr& sdf_model,
-                               const sdf_contact_estimation::PredictionDiagnostics* prediction_diagnostics=nullptr);
-  bool loadParameters(const rclcpp::Node::SharedPtr& node);
+  WholeBodyPostureOptimization(
+      const rclcpp::Node::SharedPtr &node,
+      const hector_pose_prediction_interface::PosePredictor<double>::Ptr &pose_predictor,
+      const sdf_contact_estimation::SdfModelPtr &sdf_model,
+      const sdf_contact_estimation::PredictionDiagnostics *prediction_diagnostics = nullptr );
+  bool loadParameters( const rclcpp::Node::SharedPtr &node );
 
   std::shared_ptr<RobotModel> getRobotModel() const;
 
-  const std::vector<double>& getDefaultJointPositions();
+  const std::vector<double> &getDefaultJointPositions();
 
-  robot_trajectory::RobotTrajectory computeOptimalTrajectory(const nav_msgs::msg::Path& path, const moveit::core::RobotStateConstPtr& start_state=moveit::core::RobotStateConstPtr());
+  robot_trajectory::RobotTrajectory computeOptimalTrajectory(
+      const nav_msgs::msg::Path &path,
+      const moveit::core::RobotStateConstPtr &start_state = moveit::core::RobotStateConstPtr() );
 
   /**
-   * Return an optimized joint state for each pose in the given path. If start_state is set, the first pose of the path
-   * is assumed to be the current state and will not be optimized.
+   * Return an optimized joint state for each pose in the given path. If start_state is set, the
+   * first pose of the path is assumed to be the current state and will not be optimized.
    * @param path Input path
    * @param start_state Optional start state
    * @return Optimized joint states for each pose of the path
    */
-  std::vector<PostureOptimizationResult> findOptimalPostures(const nav_msgs::msg::Path& path, const moveit::core::RobotStateConstPtr& start_state=moveit::core::RobotStateConstPtr());
-  PostureOptimizationResult findOptimalPosture(const Eigen::Isometry3d& pose,
-                                               const std::vector<double> &init_joint_angles,
-                                               const moveit::core::RobotStateConstPtr& previous_state=moveit::core::RobotStateConstPtr(),
-                                               const moveit::core::RobotStateConstPtr& last_solution=moveit::core::RobotStateConstPtr());
+  std::vector<PostureOptimizationResult> findOptimalPostures(
+      const nav_msgs::msg::Path &path,
+      const moveit::core::RobotStateConstPtr &start_state = moveit::core::RobotStateConstPtr() );
+  PostureOptimizationResult findOptimalPosture(
+      const Eigen::Isometry3d &pose, const std::vector<double> &init_joint_angles,
+      const moveit::core::RobotStateConstPtr &previous_state = moveit::core::RobotStateConstPtr(),
+      const moveit::core::RobotStateConstPtr &last_solution = moveit::core::RobotStateConstPtr() );
 
-  robot_trajectory::RobotTrajectory computeTimedTrajectory(const std::vector<PostureOptimizationResult>& opt_result);
-  robot_trajectory::RobotTrajectory computeTimedTrajectory(const std::vector<PostureOptimizationResult>& opt_result,
-                                                           std::vector<size_t>& trajectory_start_indices);
+  robot_trajectory::RobotTrajectory
+  computeTimedTrajectory( const std::vector<PostureOptimizationResult> &opt_result );
+  robot_trajectory::RobotTrajectory
+  computeTimedTrajectory( const std::vector<PostureOptimizationResult> &opt_result,
+                          std::vector<size_t> &trajectory_start_indices );
   /**
    * Takes the (sparse) optimization results and connects them via one planned self-collision-free trajectory without time parameterization.
    * The trajectory contains the virtual world link which is filled with fake odom messages.
@@ -93,42 +99,59 @@ public:
    * @param trajectory_world_poses Interpolated base link poses in world frame for each waypoint of the returned trajectory
    * @param trajectory_start_indices Start index of the trajectory part of each input state
    */
-  robot_trajectory::RobotTrajectory computeTrajectory(const std::vector<PostureOptimizationResult>& opt_result,
-                                                      std::vector<Eigen::Isometry3d>& trajectory_world_poses,
-                                                      std::vector<size_t>& trajectory_start_indices);
-  robot_trajectory::RobotTrajectory computeTrajectory(const std::vector<PostureOptimizationResult>& opt_result,
-                                                      const Eigen::Vector2d& odom_start,
-                                                      std::vector<Eigen::Isometry3d>& trajectory_world_poses,
-                                                      std::vector<size_t>& trajectory_start_indices);
-  robot_trajectory::RobotTrajectory computeTrajectory(const std::vector<moveit::core::RobotStatePtr>& states,
-                                                      const Eigen::Vector2d& odom_start,
-                                                      std::vector<Eigen::Isometry3d>& trajectory_world_poses,
-                                                      std::vector<size_t>& trajectory_start_indices);
+  robot_trajectory::RobotTrajectory
+  computeTrajectory( const std::vector<PostureOptimizationResult> &opt_result,
+                     std::vector<Eigen::Isometry3d> &trajectory_world_poses,
+                     std::vector<size_t> &trajectory_start_indices );
+  robot_trajectory::RobotTrajectory
+  computeTrajectory( const std::vector<PostureOptimizationResult> &opt_result,
+                     const Eigen::Vector2d &odom_start,
+                     std::vector<Eigen::Isometry3d> &trajectory_world_poses,
+                     std::vector<size_t> &trajectory_start_indices );
+  robot_trajectory::RobotTrajectory
+  computeTrajectory( const std::vector<moveit::core::RobotStatePtr> &states,
+                     const Eigen::Vector2d &odom_start,
+                     std::vector<Eigen::Isometry3d> &trajectory_world_poses,
+                     std::vector<size_t> &trajectory_start_indices );
   /**
    * Adds time parameterization to a trajectory with virtual world link with fake odom poses.
    * @param trajectory_fake_odom Trajectory with fake odom poses
    * @param trajectory_world_poses Base link poses in world frame that are used for the final trajectory
    */
-  robot_trajectory::RobotTrajectory addTimeParameterization(robot_trajectory::RobotTrajectory& trajectory_fake_odom,
-                                                      const std::vector<Eigen::Isometry3d>& trajectory_world_poses);
+  robot_trajectory::RobotTrajectory
+  addTimeParameterization( robot_trajectory::RobotTrajectory &trajectory_fake_odom,
+                           const std::vector<Eigen::Isometry3d> &trajectory_world_poses );
 
-  void publishTrajectory(const robot_trajectory::RobotTrajectory &robot_trajectory, const rclcpp::Time& start_time=rclcpp::Time(0, 0u, RCL_ROS_TIME));
+  void publishTrajectory( const robot_trajectory::RobotTrajectory &robot_trajectory,
+                          const rclcpp::Time &start_time = rclcpp::Time( 0, 0u, RCL_ROS_TIME ) );
   /// Publishes the debug markers of the optimized waypoints in results (without a start state) and the terrain
   /// surface on ~/markers, with a status label above robot_position when status is not empty
-  void publishMarkers(const nav_msgs::msg::Path& path, const std::vector<PostureOptimizationResult>& results,
-                      const sdf_contact_estimation::SurfaceBand& terrain = {}, const std::string& status = "",
-                      const Eigen::Vector3d& robot_position = Eigen::Vector3d::Zero());
-  /// Replaces the debug markers with goalEndMarkers, also without subscribers so a late subscriber gets no stale
-  /// markers. Callers pass a status only when markersSubscribed
-  void publishGoalEnd(const std::string& status, const Eigen::Vector3d& robot_position);
+  void publishMarkers( const nav_msgs::msg::Path &path,
+                       const std::vector<PostureOptimizationResult> &results,
+                       const sdf_contact_estimation::SurfaceBand &terrain = {},
+                       const std::string &status = "",
+                       const Eigen::Vector3d &robot_position = Eigen::Vector3d::Zero() );
+  /// Replaces the debug markers with goalEndMarkers, also without subscribers so a late subscriber
+  /// gets no stale markers. Callers pass a status only when markersSubscribed
+  void publishGoalEnd( const std::string &status, const Eigen::Vector3d &robot_position );
   /// False when the parameter publish_markers is false
   bool markersEnabled() const { return markers_pub_ != nullptr; }
-  bool markersSubscribed() const { return markers_pub_ && markers_pub_->get_subscription_count() > 0; }
+  bool markersSubscribed() const
+  { return markers_pub_ && markers_pub_->get_subscription_count() > 0; }
 
-  static void printResultInfo(const std::vector<PostureOptimizationResult>& results);
-  static bool saveTrajectoryStatistics(const std::vector<PostureOptimizationResult>& results, robot_trajectory::RobotTrajectory& trajectory, const std::vector<size_t>& trajectory_start_indices, const std::string& save_path, rclcpp::Time start_time=rclcpp::Time(0, 0u, RCL_ROS_TIME));
+  static void printResultInfo( const std::vector<PostureOptimizationResult> &results );
+  static bool saveTrajectoryStatistics( const std::vector<PostureOptimizationResult> &results,
+                                        robot_trajectory::RobotTrajectory &trajectory,
+                                        const std::vector<size_t> &trajectory_start_indices,
+                                        const std::string &save_path,
+                                        rclcpp::Time start_time = rclcpp::Time( 0, 0u,
+                                                                                RCL_ROS_TIME ) );
+
 private:
-  void publishTrajectoryOnPub(const rclcpp::Publisher<moveit_msgs::msg::DisplayTrajectory>::SharedPtr& pub, const robot_trajectory::RobotTrajectory &robot_trajectory, const rclcpp::Time& start_time=rclcpp::Time(0, 0u, RCL_ROS_TIME));
+  void
+  publishTrajectoryOnPub( const rclcpp::Publisher<moveit_msgs::msg::DisplayTrajectory>::SharedPtr &pub,
+                          const robot_trajectory::RobotTrajectory &robot_trajectory,
+                          const rclcpp::Time &start_time = rclcpp::Time( 0, 0u, RCL_ROS_TIME ) );
 
   rclcpp::Node::SharedPtr node_;
   std::string param_prefix_;
@@ -138,8 +161,8 @@ private:
   std::shared_ptr<FlipperOptimization> flipper_optimization_;
   std::shared_ptr<RobotModel> robot_model_;
 
-  // Outlives all trajectories, since the planner plugin allocates their waypoint states and unloading it
-  // would leave dangling vtables
+  // Outlives all trajectories, since the planner plugin allocates their waypoint states and
+  // unloading it would leave dangling vtables
   std::unique_ptr<pluginlib::ClassLoader<planning_interface::PlannerManager>> planner_plugin_loader_;
   planning_interface::PlannerManagerPtr planner_instance_;
 
@@ -174,6 +197,6 @@ private:
 
   std::string sdf_save_folder_;
 };
-}
+} // namespace whole_body_posture_optimization
 
 #endif

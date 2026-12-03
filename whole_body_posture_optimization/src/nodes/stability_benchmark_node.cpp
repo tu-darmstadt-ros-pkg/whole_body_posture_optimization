@@ -1,36 +1,33 @@
 #include <ros/ros.h>
 
 // system
-#include <fstream>
 #include <ctime>
+#include <fstream>
 
 // tf
+#include <eigen_conversions/eigen_msg.h>
 #include <tf2_ros/transform_listener.h>
 #include <tf_conversions/tf_eigen.h>
-#include <eigen_conversions/eigen_msg.h>
 
 // msgs
-#include <sensor_msgs/JointState.h>
 #include <nav_msgs/Path.h>
-#include <visualization_msgs/MarkerArray.h>
+#include <sensor_msgs/JointState.h>
 #include <std_msgs/Empty.h>
+#include <visualization_msgs/MarkerArray.h>
 
-#include <move_base_lite_msgs/FollowPathActionGoal.h>
 #include <move_base_lite_msgs/FollowPathActionFeedback.h>
+#include <move_base_lite_msgs/FollowPathActionGoal.h>
 #include <move_base_lite_msgs/FollowPathActionResult.h>
 
+#include "whole_body_posture_optimization/util/common.h"
+#include <sdf_contact_estimation/body_shapes/robot_shape_from_urdf.h>
 #include <sdf_contact_estimation/sdf_contact_estimation.h>
 #include <sdf_contact_estimation/visualisation.h>
-#include <sdf_contact_estimation/body_shapes/robot_shape_from_urdf.h>
-#include <whole_body_posture_optimization/robot_model.h>
-#include "whole_body_posture_optimization/util/common.h"
-#include <voxblox_msgs/Layer.h>
 #include <voxblox/io/layer_io.h>
+#include <voxblox_msgs/Layer.h>
+#include <whole_body_posture_optimization/robot_model.h>
 
-enum State {
-  IDLE,
-  TRACKING
-};
+enum State { IDLE, TRACKING };
 
 struct DataPoint {
   double time;
@@ -53,7 +50,7 @@ static std::shared_ptr<voxblox::EsdfMap> esdf_;
 static State current_state_;
 static nav_msgs::Path path_;
 static unsigned int current_waypoint_id_; // id of leg which is currently approached
-                                   // corresponds to idx of path, that is already completed
+                                          // corresponds to idx of path, that is already completed
 static ros::Time start_time_;
 static ros::Time end_time_;
 static ros::Timer recording_timer_;
@@ -70,121 +67,131 @@ static ros::Publisher com_pub_;
 static double max_recording_duration_;
 static double recording_frequency_;
 
-
 // Declarations
-void startTimedRecording(double recording_duration);
+void startTimedRecording( double recording_duration );
 void finishTimedRecording();
-void startRecordingCb(const std_msgs::EmptyConstPtr&);
-void recordingTimerCb(const ros::TimerEvent& event);
-void goalCb(const move_base_lite_msgs::FollowPathActionGoalConstPtr& goal_msg);
-void resultCb(const move_base_lite_msgs::FollowPathActionResultConstPtr&);
-void jointStateCb(const sensor_msgs::JointStateConstPtr& joint_state_msg);
-void sdfCb(const voxblox_msgs::LayerConstPtr& layer_msg);
-void recordStability(bool use_path);
-void saveToDisk(std::string save_path);
-std::vector<double> stateFromList(const std::vector<std::string>& joint_names);
+void startRecordingCb( const std_msgs::EmptyConstPtr & );
+void recordingTimerCb( const ros::TimerEvent &event );
+void goalCb( const move_base_lite_msgs::FollowPathActionGoalConstPtr &goal_msg );
+void resultCb( const move_base_lite_msgs::FollowPathActionResultConstPtr & );
+void jointStateCb( const sensor_msgs::JointStateConstPtr &joint_state_msg );
+void sdfCb( const voxblox_msgs::LayerConstPtr &layer_msg );
+void recordStability( bool use_path );
+void saveToDisk( std::string save_path );
+std::vector<double> stateFromList( const std::vector<std::string> &joint_names );
 
 // Definitions
-std::vector<double> stateFromList(const std::vector<std::string>& joint_names) {
-  std::vector<double> state(joint_names.size(), 0);
-  for (unsigned int name_idx = 0; name_idx < joint_names.size(); name_idx++) {
-    std::vector<std::string>::iterator it = std::find(last_joint_state_.name.begin(), last_joint_state_.name.end(), joint_names[name_idx]);
-    if (it != last_joint_state_.name.end()) {
+std::vector<double> stateFromList( const std::vector<std::string> &joint_names )
+{
+  std::vector<double> state( joint_names.size(), 0 );
+  for ( unsigned int name_idx = 0; name_idx < joint_names.size(); name_idx++ ) {
+    std::vector<std::string>::iterator it = std::find(
+        last_joint_state_.name.begin(), last_joint_state_.name.end(), joint_names[name_idx] );
+    if ( it != last_joint_state_.name.end() ) {
       unsigned int state_idx = it - last_joint_state_.name.begin();
       state[name_idx] = last_joint_state_.position[state_idx];
-//      ROS_INFO_STREAM(last_joint_state_.name[state_idx] << ": " << last_joint_state_.position[state_idx]);
+      //      ROS_INFO_STREAM(last_joint_state_.name[state_idx] << ": " << last_joint_state_.position[state_idx]);
     } else {
-      ROS_WARN_STREAM("Joint '" << joint_names[name_idx] << "' wasn't found in received joint state.");
+      ROS_WARN_STREAM( "Joint '" << joint_names[name_idx]
+                                 << "' wasn't found in received joint state." );
     }
   }
   return state;
 }
 
-void startTimedRecording(double recording_duration) {
-  ROS_INFO_STREAM("Starting recording for " << recording_duration << " seconds.");
+void startTimedRecording( double recording_duration )
+{
+  ROS_INFO_STREAM( "Starting recording for " << recording_duration << " seconds." );
   start_time_ = ros::Time::now();
-  end_time_ = start_time_ + ros::Duration(recording_duration);;
+  end_time_ = start_time_ + ros::Duration( recording_duration );
+  ;
   data_.clear();
 
   current_state_ = TRACKING;
   ros::NodeHandle nh;
-  recording_timer_ = nh.createTimer(ros::Duration(recording_frequency_), &recordingTimerCb);
+  recording_timer_ = nh.createTimer( ros::Duration( recording_frequency_ ), &recordingTimerCb );
 }
 
-void finishTimedRecording() {
+void finishTimedRecording()
+{
   std::string time_stamp = whole_body_posture_optimization::getTimestamp();
   std::string save_path = save_folder_ + "/stability_benchmark_" + time_stamp + ".dat";
-  ROS_INFO_STREAM("Saving results to '" << save_path << "'.");
-  saveToDisk(save_path);
+  ROS_INFO_STREAM( "Saving results to '" << save_path << "'." );
+  saveToDisk( save_path );
   current_state_ = IDLE;
   recording_timer_.stop();
 }
 
-void startRecordingCb(const std_msgs::EmptyConstPtr&) {
-  startTimedRecording(max_recording_duration_);
-}
+void startRecordingCb( const std_msgs::EmptyConstPtr & )
+{ startTimedRecording( max_recording_duration_ ); }
 
-void recordingTimerCb(const ros::TimerEvent& event) {
-  if (current_state_ == TRACKING) {
-    if (event.current_expected < end_time_) {
-      recordStability(false);
+void recordingTimerCb( const ros::TimerEvent &event )
+{
+  if ( current_state_ == TRACKING ) {
+    if ( event.current_expected < end_time_ ) {
+      recordStability( false );
     } else {
       finishTimedRecording();
     }
   }
 }
 
-void goalCb(const move_base_lite_msgs::FollowPathActionGoalConstPtr& goal_msg) {
-  ROS_INFO_STREAM("Received path of size " << goal_msg->goal.target_path.poses.size());
+void goalCb( const move_base_lite_msgs::FollowPathActionGoalConstPtr &goal_msg )
+{
+  ROS_INFO_STREAM( "Received path of size " << goal_msg->goal.target_path.poses.size() );
   const double recording_duration = 600.0; // Set high because resultCb will stop anyway
-  startTimedRecording(recording_duration);
+  startTimedRecording( recording_duration );
 }
 
-
-void resultCb(const move_base_lite_msgs::FollowPathActionResultConstPtr&) {
-  if (current_state_ == TRACKING) {
+void resultCb( const move_base_lite_msgs::FollowPathActionResultConstPtr & )
+{
+  if ( current_state_ == TRACKING ) {
     finishTimedRecording();
   }
 }
 
-void sdfCb(const voxblox_msgs::LayerConstPtr& layer_msg) {
-  ROS_INFO_STREAM("Received sdf update.");
-  if (!esdf_) {
+void sdfCb( const voxblox_msgs::LayerConstPtr &layer_msg )
+{
+  ROS_INFO_STREAM( "Received sdf update." );
+  if ( !esdf_ ) {
     voxblox::EsdfMap::Config esdf_config;
-    esdf_config.esdf_voxel_size = static_cast<voxblox::FloatingPoint>(layer_msg->voxel_size);
+    esdf_config.esdf_voxel_size = static_cast<voxblox::FloatingPoint>( layer_msg->voxel_size );
     esdf_config.esdf_voxels_per_side = layer_msg->voxels_per_side;
-    esdf_ = std::make_shared<voxblox::EsdfMap>(esdf_config);
+    esdf_ = std::make_shared<voxblox::EsdfMap>( esdf_config );
   }
-  if (!voxblox::deserializeMsgToLayer<voxblox::EsdfVoxel>(*layer_msg, esdf_->getEsdfLayerPtr())) {
-    ROS_ERROR_STREAM("Received invalid esdf layer msg.");
+  if ( !voxblox::deserializeMsgToLayer<voxblox::EsdfVoxel>( *layer_msg, esdf_->getEsdfLayerPtr() ) ) {
+    ROS_ERROR_STREAM( "Received invalid esdf layer msg." );
   }
-  contact_estimation_->loadEsdf(esdf_, 0.4);
+  contact_estimation_->loadEsdf( esdf_, 0.4 );
 }
 
-void jointStateCb(const sensor_msgs::JointStateConstPtr& joint_state_msg) {
-  if (!joint_state_received_) {
+void jointStateCb( const sensor_msgs::JointStateConstPtr &joint_state_msg )
+{
+  if ( !joint_state_received_ ) {
     joint_state_received_ = true;
     last_joint_state_ = *joint_state_msg;
   } else {
-    for (unsigned int joint_idx = 0; joint_idx < joint_state_msg->name.size(); joint_idx++) {
-      const std::string& joint_name = joint_state_msg->name[joint_idx];
-      std::vector<std::string>::iterator it = std::find(last_joint_state_.name.begin(), last_joint_state_.name.end(), joint_name);
-      if (it != last_joint_state_.name.end()) {
+    for ( unsigned int joint_idx = 0; joint_idx < joint_state_msg->name.size(); joint_idx++ ) {
+      const std::string &joint_name = joint_state_msg->name[joint_idx];
+      std::vector<std::string>::iterator it =
+          std::find( last_joint_state_.name.begin(), last_joint_state_.name.end(), joint_name );
+      if ( it != last_joint_state_.name.end() ) {
         // we know this joint already, update position
         unsigned int idx = it - last_joint_state_.name.begin();
         last_joint_state_.position[idx] = joint_state_msg->position[joint_idx];
         last_joint_state_.velocity[idx] = joint_state_msg->velocity[joint_idx];
       } else {
         // new joint
-        last_joint_state_.name.push_back(joint_name);
-        last_joint_state_.position.push_back(joint_state_msg->position[joint_idx]);
-        last_joint_state_.velocity.push_back(joint_state_msg->velocity[joint_idx]);
+        last_joint_state_.name.push_back( joint_name );
+        last_joint_state_.position.push_back( joint_state_msg->position[joint_idx] );
+        last_joint_state_.velocity.push_back( joint_state_msg->velocity[joint_idx] );
       }
     }
   }
 }
 
-void recordStability(bool use_path) {
+void recordStability( bool use_path )
+{
   DataPoint dp;
 
   // Log Time
@@ -194,66 +201,74 @@ void recordStability(bool use_path) {
   // world to base
   geometry_msgs::TransformStamped transform;
   try {
-    transform = tf_buffer_->lookupTransform("world", base_link_name_, now, ros::Duration(1));
-  } catch (tf2::TransformException& ex) {
-    ROS_WARN_STREAM("Failed to get world pose: " << ex.what());
+    transform = tf_buffer_->lookupTransform( "world", base_link_name_, now, ros::Duration( 1 ) );
+  } catch ( tf2::TransformException &ex ) {
+    ROS_WARN_STREAM( "Failed to get world pose: " << ex.what() );
     return;
   }
   Eigen::Isometry3d world_to_base;
-  tf::transformMsgToEigen(transform.transform, world_to_base);
+  tf::transformMsgToEigen( transform.transform, world_to_base );
 
   // Save position
-  if (use_path) {
-    ROS_INFO_STREAM("Reached waypoint [" << current_waypoint_id_ << "/" << path_.poses.size()-1 << "] at " <<
-                    "[x=" << path_.poses[current_waypoint_id_].pose.position.x << "|y=" << path_.poses[current_waypoint_id_].pose.position.y << "]");
+  if ( use_path ) {
+    ROS_INFO_STREAM( "Reached waypoint ["
+                     << current_waypoint_id_ << "/" << path_.poses.size() - 1 << "] at "
+                     << "[x=" << path_.poses[current_waypoint_id_].pose.position.x
+                     << "|y=" << path_.poses[current_waypoint_id_].pose.position.y << "]" );
     dp.pos_x = path_.poses[current_waypoint_id_].pose.position.x;
     dp.pos_y = path_.poses[current_waypoint_id_].pose.position.y;
   } else {
-    ROS_INFO_STREAM("Logging stability at [x=" << world_to_base.translation().x() << "|y=" << world_to_base.translation().y() << "]");
+    ROS_INFO_STREAM( "Logging stability at [x=" << world_to_base.translation().x()
+                                                << "|y=" << world_to_base.translation().y() << "]" );
     dp.pos_x = world_to_base.translation().x();
     dp.pos_y = world_to_base.translation().y();
   }
 
   // Compute COM
-  if (!joint_state_received_) {
-    ROS_WARN_STREAM("Can't compute stability, no joint state received.");
+  if ( !joint_state_received_ ) {
+    ROS_WARN_STREAM( "Can't compute stability, no joint state received." );
     return;
   }
   Eigen::Vector3d com_base;
-  robot_model_->computeCenterOfMass(stateFromList(joint_names_), com_base);
+  robot_model_->computeCenterOfMass( stateFromList( joint_names_ ), com_base );
 
   // Estimate contact points and compute stability
-  if (!esdf_) {
-    ROS_WARN_STREAM("Didn't receive a world model yet. Can't compute contact.");
+  if ( !esdf_ ) {
+    ROS_WARN_STREAM( "Didn't receive a world model yet. Can't compute contact." );
     return;
   }
   // Update flipper angles
-  contact_estimation_->updateJointStates(stateFromList(flipper_joint_names_));
+  contact_estimation_->updateJointStates( stateFromList( flipper_joint_names_ ) );
   Eigen::Isometry3d base_to_com = Eigen::Isometry3d::Identity();
   base_to_com.translation() = com_base;
   sdf_contact_estimation::ContactEstimationResult result;
-  contact_estimation_->estimateContactPoints(world_to_base, base_to_com, 0.05, result);
+  contact_estimation_->estimateContactPoints( world_to_base, base_to_com, 0.05, result );
 
-  ROS_INFO_STREAM("Stability: " << result.min_stability);
+  ROS_INFO_STREAM( "Stability: " << result.min_stability );
   dp.stability = result.min_stability;
-  data_.push_back(dp);
+  data_.push_back( dp );
 
   // Publish visualization
-  sdf_contact_estimation::publishPose(com_pub_, base_to_com, base_link_name_);
-  sdf_contact_estimation::deleteAllMarkers(stability_vis_pub_);
+  sdf_contact_estimation::publishPose( com_pub_, base_to_com, base_link_name_ );
+  sdf_contact_estimation::deleteAllMarkers( stability_vis_pub_ );
   visualization_msgs::MarkerArray marker_array;
-  sdf_contact_estimation::createPointMarkerArray(result.contact_points, marker_array, "world", "contact_points", Eigen::Vector3d(1, 0.5, 0), 0.03);
-  sdf_contact_estimation::createPointMarkerArray(result.convex_hull_points, marker_array, "world", "convex_hull", Eigen::Vector3d(0, 1, 0), 0.04);
-  sdf_contact_estimation::createConvexHullMarkerArrayWithStabilities(result.convex_hull_points, result.stabilities, marker_array);
-  stability_vis_pub_.publish(marker_array);
+  sdf_contact_estimation::createPointMarkerArray( result.contact_points, marker_array, "world",
+                                                  "contact_points", Eigen::Vector3d( 1, 0.5, 0 ),
+                                                  0.03 );
+  sdf_contact_estimation::createPointMarkerArray( result.convex_hull_points, marker_array, "world",
+                                                  "convex_hull", Eigen::Vector3d( 0, 1, 0 ), 0.04 );
+  sdf_contact_estimation::createConvexHullMarkerArrayWithStabilities(
+      result.convex_hull_points, result.stabilities, marker_array );
+  stability_vis_pub_.publish( marker_array );
 }
 
-void saveToDisk(std::string save_path) {
+void saveToDisk( std::string save_path )
+{
   std::ofstream file;
-  file.open(save_path);
+  file.open( save_path );
 
   file << "time pos_x pos_y stability" << std::endl;
-  for (const DataPoint& d: data_) {
+  for ( const DataPoint &d : data_ ) {
     file << d.time << " ";
     file << d.pos_x << " ";
     file << d.pos_y << " ";
@@ -263,42 +278,44 @@ void saveToDisk(std::string save_path) {
   file.close();
 }
 
-
-int main(int argc, char** argv) {
-  ros::init(argc, argv, "stability_benchmark_node");
-  ros::NodeHandle pnh("~");
+int main( int argc, char **argv )
+{
+  ros::init( argc, argv, "stability_benchmark_node" );
+  ros::NodeHandle pnh( "~" );
   ros::NodeHandle nh;
 
   current_state_ = IDLE;
 
   // Load parameters
-  if (!pnh.getParam("save_folder", save_folder_)) {
-    ROS_ERROR_STREAM("Parameter 'save_folder' not found. Exiting.");
+  if ( !pnh.getParam( "save_folder", save_folder_ ) ) {
+    ROS_ERROR_STREAM( "Parameter 'save_folder' not found. Exiting." );
     return 0;
   }
-  pnh.param<std::string>("base_link_name", base_link_name_, "base_link");
-  pnh.param("max_recording_duration", max_recording_duration_, 30.0);
-  pnh.param("recording_frequency", recording_frequency_, 1.0);
+  pnh.param<std::string>( "base_link_name", base_link_name_, "base_link" );
+  pnh.param( "max_recording_duration", max_recording_duration_, 30.0 );
+  pnh.param( "recording_frequency", recording_frequency_, 1.0 );
 
   // Init tf
   tf_buffer_ = std::make_shared<tf2_ros::Buffer>();
-  tf_listener_ = std::make_shared<tf2_ros::TransformListener>(*tf_buffer_);
+  tf_listener_ = std::make_shared<tf2_ros::TransformListener>( *tf_buffer_ );
 
-  robot_model_ = std::make_shared<whole_body_posture_optimization::RobotModel>(nh);
+  robot_model_ = std::make_shared<whole_body_posture_optimization::RobotModel>( nh );
   joint_names_ = robot_model_->getActuatedJointNames();
-  sdf_contact_estimation::RobotShapeGeneratorBasePtr robot_shape = std::make_shared<sdf_contact_estimation::RobotShapeFromUrdf>(pnh);
-  contact_estimation_ = std::make_shared<sdf_contact_estimation::SDFContactEstimation>(nh, robot_shape);
+  sdf_contact_estimation::RobotShapeGeneratorBasePtr robot_shape =
+      std::make_shared<sdf_contact_estimation::RobotShapeFromUrdf>( pnh );
+  contact_estimation_ =
+      std::make_shared<sdf_contact_estimation::SDFContactEstimation>( nh, robot_shape );
   flipper_joint_names_ = robot_shape->getJointNames();
 
   // Publishers and subscribers
-  stability_vis_pub_ = pnh.advertise<visualization_msgs::MarkerArray>("stability", 10, true);
-  com_pub_ = pnh.advertise<geometry_msgs::PoseStamped>("com", 10, true);
-  ros::Subscriber joint_states_sub = nh.subscribe("/joint_states", 10, &jointStateCb);
-  ros::Subscriber goal_sub = nh.subscribe("goal", 10, &goalCb);
-  ros::Subscriber result_sub = nh.subscribe("result", 10, &resultCb);
-  ros::Subscriber sdf_sub = nh.subscribe("sdf", 10, &sdfCb);
+  stability_vis_pub_ = pnh.advertise<visualization_msgs::MarkerArray>( "stability", 10, true );
+  com_pub_ = pnh.advertise<geometry_msgs::PoseStamped>( "com", 10, true );
+  ros::Subscriber joint_states_sub = nh.subscribe( "/joint_states", 10, &jointStateCb );
+  ros::Subscriber goal_sub = nh.subscribe( "goal", 10, &goalCb );
+  ros::Subscriber result_sub = nh.subscribe( "result", 10, &resultCb );
+  ros::Subscriber sdf_sub = nh.subscribe( "sdf", 10, &sdfCb );
 
-  ros::Subscriber start_recording_sub = pnh.subscribe("start_recording", 10, &startRecordingCb);
+  ros::Subscriber start_recording_sub = pnh.subscribe( "start_recording", 10, &startRecordingCb );
 
   ros::spin();
 

@@ -55,10 +55,10 @@
         maxeval: 10
 
       joints:
-        - flipper_fl_joint
-        - flipper_fr_joint
-        - flipper_bl_joint
-        - flipper_br_joint
+      - flipper_fl_joint
+      - flipper_fr_joint
+      - flipper_bl_joint
+      - flipper_br_joint
 
       cost_parameters:
         verbose: false
@@ -95,9 +95,9 @@
         maxeval: 300
         xtol_rel: 0.005
       joints:
-        - arm_joint_2 # first pitch
-        - arm_joint_4 # second pitch
-        - arm_joint_6 # third pitch
+      - arm_joint_2   # first pitch
+      - arm_joint_4   # second pitch
+      - arm_joint_6   # third pitch
       environment_collision_default_padding: 0.15
       self_collision_default_padding: 0.05
       self_collision_tsdf_default_padding: 0.005
@@ -113,15 +113,15 @@
 
       # moveable, but static regarding arm optimization (i.e. flipper links)
       semi_static_link_names:
-        - flipper_fl_link
-        - flipper_fr_link
-        - flipper_bl_link
-        - flipper_br_link
+      - flipper_fl_link
+      - flipper_fr_link
+      - flipper_bl_link
+      - flipper_br_link
 
       static_link_names:
-        - chassis_link
-        - main_track_left_link
-        - main_track_right_link
+      - chassis_link
+      - main_track_left_link
+      - main_track_right_link
 
     ## Debug
     posture_optimization_debug: false

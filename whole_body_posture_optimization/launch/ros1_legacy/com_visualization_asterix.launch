@@ -1,9 +1,9 @@
 <?xml version="1.0"?>
-<launch>  
+<launch>
   <!-- Load robot description -->
   <param name="robot_description" command="$(find xacro)/xacro $(find asterix_description)/urdf/asterix_ugv.urdf.xacro" />
   <param name="robot_description_semantic" textfile="$(find asterix_moveit_config)/config/asterix_ugv.srdf" />
-  
+
   <!-- Joint state UI -->
   <rosparam subst_value="true">
     zeros:
@@ -29,8 +29,8 @@
   <node pkg="robot_state_publisher" type="robot_state_publisher" name="robot_state_publisher">
     <param name="use_tf_static" value="true" />
   </node>
-  
-  
+
+
   <!-- Whole-body posture optimization -->
   <node pkg="whole_body_posture_optimization" type="com_visualisation_node" name="com_visualisation_node" output="screen" clear_params="true">
     <rosparam file="$(find whole_body_posture_optimization)/config/opt_asterix.yaml" command="load" />
@@ -38,7 +38,7 @@
     <!-- sdf contact estimation lib parameters -->
 <!--     <rosparam file="$(find sdf_contact_estimation)/config/optimization.yaml" command="load" ns="pose_predictor"/> -->
     <rosparam file="$(find sdf_contact_estimation)/config/asterix_shape_config.yaml" command="load" ns="pose_predictor/shape_model" />
-    
+
   </node>
 
   <node name="$(anon rviz)" pkg="rviz" type="rviz" args="-d $(find whole_body_posture_optimization)/rviz/com_visualization.rviz" output="screen"/>

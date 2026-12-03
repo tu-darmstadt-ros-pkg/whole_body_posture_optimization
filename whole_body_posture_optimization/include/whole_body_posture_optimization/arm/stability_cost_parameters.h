@@ -3,9 +3,11 @@
 
 #include <whole_body_posture_optimization/optimization_parameters_base.h>
 
-namespace whole_body_posture_optimization {
+namespace whole_body_posture_optimization
+{
 
-class StabilityCostParameters : public OptimizationParametersBase {
+class StabilityCostParameters : public OptimizationParametersBase
+{
 public:
   StabilityCostParameters();
 
@@ -13,13 +15,13 @@ public:
   double movement_cost_weight;
   double lorentzian_sigma;
   double function_scale;
+
 protected:
-  bool loadParametersFromNamespaceImpl(const rclcpp::Node::SharedPtr& node) override;
+  bool loadParametersFromNamespaceImpl( const rclcpp::Node::SharedPtr &node ) override;
+
 private:
 };
 
-}
+} // namespace whole_body_posture_optimization
 
-
-
-#endif  // WHOLE_BODY_POSTURE_OPTIMIZATION_STABILITY_COST_PARAMETERS_H
+#endif // WHOLE_BODY_POSTURE_OPTIMIZATION_STABILITY_COST_PARAMETERS_H

@@ -10,7 +10,7 @@ TSDF fusion.
 The cloud is stamped in cloud_frame (robot-attached, above the ground) so
 voxblox's TF lookup tilts the assumed plane with the robot.
 """
-import math
+
 import struct
 
 import rclpy
@@ -20,17 +20,17 @@ from sensor_msgs.msg import PointCloud2, PointField
 
 class GroundSeedPublisher(Node):
     def __init__(self):
-        super().__init__('ground_seed_publisher')
-        self.topic = self.declare_parameter('pointcloud_topic', 'pointcloud_1').value
-        self.cloud_frame = self.declare_parameter('cloud_frame', 'base_link').value
-        self.plane_radius = self.declare_parameter('plane_radius', 1.5).value
-        self.point_spacing = self.declare_parameter('point_spacing', 0.025).value
+        super().__init__("ground_seed_publisher")
+        self.topic = self.declare_parameter("pointcloud_topic", "pointcloud_1").value
+        self.cloud_frame = self.declare_parameter("cloud_frame", "base_link").value
+        self.plane_radius = self.declare_parameter("plane_radius", 1.5).value
+        self.point_spacing = self.declare_parameter("point_spacing", 0.025).value
         # Height of cloud_frame origin above the ground. Must stay above voxblox's
         # min_ray_length_m (0.05 in the demo config).
-        self.z_offset = self.declare_parameter('z_offset', 0.08).value
-        self.repeat_count = self.declare_parameter('repeat_count', 5).value
-        repeat_period = self.declare_parameter('repeat_period', 0.3).value
-        startup_delay = self.declare_parameter('startup_delay', 3.0).value
+        self.z_offset = self.declare_parameter("z_offset", 0.08).value
+        self.repeat_count = self.declare_parameter("repeat_count", 5).value
+        repeat_period = self.declare_parameter("repeat_period", 0.3).value
+        startup_delay = self.declare_parameter("startup_delay", 3.0).value
 
         self.pub = self.create_publisher(PointCloud2, self.topic, 5)
         self.cloud = self.build_cloud()
@@ -46,12 +46,14 @@ class GroundSeedPublisher(Node):
     def publish_once(self):
         if self.published >= self.repeat_count:
             self.publish_timer.cancel()
-            self.get_logger().info('Ground seeding finished.')
+            self.get_logger().info("Ground seeding finished.")
             return
         self.cloud.header.stamp = self.get_clock().now().to_msg()
         self.pub.publish(self.cloud)
         self.published += 1
-        self.get_logger().info(f'Published ground seed plane ({self.published}/{self.repeat_count}) on {self.topic}')
+        self.get_logger().info(
+            f"Published ground seed plane ({self.published}/{self.repeat_count}) on {self.topic}"
+        )
 
     def build_cloud(self) -> PointCloud2:
         n = int(2 * self.plane_radius / self.point_spacing) + 1
@@ -61,16 +63,16 @@ class GroundSeedPublisher(Node):
             for iy in range(n):
                 x = -self.plane_radius + ix * self.point_spacing
                 y = -self.plane_radius + iy * self.point_spacing
-                data += struct.pack('fff', x, y, -self.z_offset)
+                data += struct.pack("fff", x, y, -self.z_offset)
                 count += 1
         msg = PointCloud2()
         msg.header.frame_id = self.cloud_frame
         msg.height = 1
         msg.width = count
         msg.fields = [
-            PointField(name='x', offset=0, datatype=PointField.FLOAT32, count=1),
-            PointField(name='y', offset=4, datatype=PointField.FLOAT32, count=1),
-            PointField(name='z', offset=8, datatype=PointField.FLOAT32, count=1),
+            PointField(name="x", offset=0, datatype=PointField.FLOAT32, count=1),
+            PointField(name="y", offset=4, datatype=PointField.FLOAT32, count=1),
+            PointField(name="z", offset=8, datatype=PointField.FLOAT32, count=1),
         ]
         msg.is_bigendian = False
         msg.point_step = 12
@@ -87,5 +89,5 @@ def main():
     rclpy.shutdown()
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

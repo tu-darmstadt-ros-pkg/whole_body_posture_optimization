@@ -4,7 +4,7 @@
   <!-- Load robot description -->
   <param name="robot_description" command="$(find xacro)/xacro $(find drz_telemax_description)/urdf/drz_telemax_complete.urdf.xacro" />
   <param name="robot_description_semantic" textfile="$(find drz_telemax_moveit_config)/config/drz_telemax.srdf" />
-  
+
   <!-- Joint state UI -->
   <rosparam subst_value="true">
     zeros:
@@ -18,8 +18,8 @@
   <node pkg="robot_state_publisher" type="robot_state_publisher" name="robot_state_publisher">
     <param name="use_tf_static" value="true" />
   </node>
-  
-  
+
+
   <!-- Whole-body posture optimization -->
   <node pkg="whole_body_posture_optimization" type="com_visualisation_node" name="com_visualisation_node" output="screen" clear_params="true">
     <rosparam file="$(find whole_body_posture_optimization)/config/opt_$(arg telemax_config).yaml" command="load" />

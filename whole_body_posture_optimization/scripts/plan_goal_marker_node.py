@@ -13,18 +13,18 @@ Two goal modes (parameter 'goal_mode'):
   first pose with the actual robot pose from TF, so the start marker mainly
   determines the initial driving direction)
 """
+
 import math
 
 import rclpy
-from rclpy.node import Node
-from rclpy.action import ActionClient
-
+from geometry_msgs.msg import Pose, PoseStamped
 from interactive_markers import InteractiveMarkerServer
 from interactive_markers.menu_handler import MenuHandler
-from visualization_msgs.msg import InteractiveMarker, InteractiveMarkerControl, Marker
-from nav_msgs.msg import Path
 from nav2_msgs.action import FollowPath
-from geometry_msgs.msg import PoseStamped, Pose
+from nav_msgs.msg import Path
+from rclpy.action import ActionClient
+from rclpy.node import Node
+from visualization_msgs.msg import InteractiveMarker, InteractiveMarkerControl, Marker
 
 
 def yaw_to_quaternion(pose: Pose, yaw: float) -> None:
@@ -34,27 +34,33 @@ def yaw_to_quaternion(pose: Pose, yaw: float) -> None:
 
 class PlanGoalMarkerNode(Node):
     def __init__(self):
-        super().__init__('plan_goal_marker')
-        self.frame_id = self.declare_parameter('frame_id', 'world').value
-        start = self.declare_parameter('start_pose', [-1.0, 0.0, 0.5, 0.0]).value  # x y z yaw
-        goal = self.declare_parameter('goal_pose', [1.5, 0.0, 0.5, 0.0]).value
+        super().__init__("plan_goal_marker")
+        self.frame_id = self.declare_parameter("frame_id", "world").value
+        start = self.declare_parameter(
+            "start_pose", [-1.0, 0.0, 0.5, 0.0]
+        ).value  # x y z yaw
+        goal = self.declare_parameter("goal_pose", [1.5, 0.0, 0.5, 0.0]).value
 
-        self.goal_mode = self.declare_parameter('goal_mode', 'topic').value
-        action_name = self.declare_parameter('action_name', 'whole_body_planner/follow_path').value
-        if self.goal_mode == 'action':
+        self.goal_mode = self.declare_parameter("goal_mode", "topic").value
+        action_name = self.declare_parameter(
+            "action_name", "whole_body_planner/follow_path"
+        ).value
+        if self.goal_mode == "action":
             self.action_client = ActionClient(self, FollowPath, action_name)
         else:
-            self.path_pub = self.create_publisher(Path, 'sparse_goal_path', 1)
+            self.path_pub = self.create_publisher(Path, "sparse_goal_path", 1)
 
-        self.server = InteractiveMarkerServer(self, 'plan_goal_marker')
+        self.server = InteractiveMarkerServer(self, "plan_goal_marker")
         self.menu = MenuHandler()
-        self.menu.insert('Plan path (start -> goal)', callback=self.plan_callback)
+        self.menu.insert("Plan path (start -> goal)", callback=self.plan_callback)
 
         self.poses = {}
-        self.add_marker('start_pose', start, color=(0.1, 0.8, 0.1))
-        self.add_marker('goal_pose', goal, color=(0.9, 0.3, 0.1))
+        self.add_marker("start_pose", start, color=(0.1, 0.8, 0.1))
+        self.add_marker("goal_pose", goal, color=(0.9, 0.3, 0.1))
         self.server.applyChanges()
-        self.get_logger().info("Right-click a marker and select 'Plan path' to request a plan.")
+        self.get_logger().info(
+            "Right-click a marker and select 'Plan path' to request a plan."
+        )
 
     def add_marker(self, name: str, xyzyaw, color) -> None:
         int_marker = InteractiveMarker()
@@ -82,7 +88,7 @@ class PlanGoalMarkerNode(Node):
         plane = InteractiveMarkerControl()
         plane.orientation.w = math.sqrt(0.5)
         plane.orientation.y = math.sqrt(0.5)
-        plane.name = 'move_xy'
+        plane.name = "move_xy"
         plane.interaction_mode = InteractiveMarkerControl.MOVE_PLANE
         plane.always_visible = True
         plane.markers.append(arrow)
@@ -91,14 +97,14 @@ class PlanGoalMarkerNode(Node):
         lift = InteractiveMarkerControl()
         lift.orientation.w = math.sqrt(0.5)
         lift.orientation.y = math.sqrt(0.5)
-        lift.name = 'move_z'
+        lift.name = "move_z"
         lift.interaction_mode = InteractiveMarkerControl.MOVE_AXIS
         int_marker.controls.append(lift)
 
         rotate = InteractiveMarkerControl()
         rotate.orientation.w = math.sqrt(0.5)
         rotate.orientation.y = math.sqrt(0.5)
-        rotate.name = 'rotate_yaw'
+        rotate.name = "rotate_yaw"
         rotate.interaction_mode = InteractiveMarkerControl.ROTATE_AXIS
         int_marker.controls.append(rotate)
 
@@ -113,14 +119,14 @@ class PlanGoalMarkerNode(Node):
         path = Path()
         path.header.frame_id = self.frame_id
         path.header.stamp = self.get_clock().now().to_msg()
-        for name in ('start_pose', 'goal_pose'):
+        for name in ("start_pose", "goal_pose"):
             pose_stamped = PoseStamped()
             pose_stamped.header = path.header
             pose_stamped.pose = self.poses[name]
             path.poses.append(pose_stamped)
-        if self.goal_mode == 'action':
+        if self.goal_mode == "action":
             if not self.action_client.wait_for_server(timeout_sec=1.0):
-                self.get_logger().error('FollowPath action server not available.')
+                self.get_logger().error("FollowPath action server not available.")
                 return
             goal = FollowPath.Goal()
             goal.path = path
@@ -129,7 +135,8 @@ class PlanGoalMarkerNode(Node):
             self.path_pub.publish(path)
         self.get_logger().info(
             f"Requested plan from [{path.poses[0].pose.position.x:.2f}, {path.poses[0].pose.position.y:.2f}] "
-            f"to [{path.poses[1].pose.position.x:.2f}, {path.poses[1].pose.position.y:.2f}] ({self.goal_mode})")
+            f"to [{path.poses[1].pose.position.x:.2f}, {path.poses[1].pose.position.y:.2f}] ({self.goal_mode})"
+        )
 
 
 def main():
@@ -139,5 +146,5 @@ def main():
     rclpy.shutdown()
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()
