@@ -1,0 +1,9 @@
+repositories:
+  ceres_nlopt_wrapper:
+    type: git
+    url: https://github.com/tu-darmstadt-ros-pkg/ceres_nlopt_wrapper.git
+    version: fadddcdb47b58b2402779b51ee02070040c8c319
+  sdf_contact_estimation:
+    type: git
+    url: https://github.com/tu-darmstadt-ros-pkg/sdf_contact_estimation.git
+    version: f66003406afafced59d723dd5a700adf80801d52
