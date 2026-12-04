@@ -17,6 +17,7 @@ int main( int argc, char **argv )
   } catch ( const std::exception &e ) {
     // A shutdown while the robot model loads
     if ( rclcpp::ok() )
+      // cppcheck-suppress throwInEntryPoint
       throw;
     RCLCPP_INFO( node->get_logger(), "Shut down during startup: %s", e.what() );
     return 0;

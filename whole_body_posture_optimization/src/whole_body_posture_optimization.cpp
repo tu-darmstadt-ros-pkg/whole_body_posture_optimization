@@ -23,6 +23,7 @@
 #include "whole_body_posture_optimization/util/parameter_utils.h"
 #include "whole_body_posture_optimization/util/timing.h"
 
+// cppcheck-suppress unknownMacro
 INIT_TIMING
 
 namespace whole_body_posture_optimization
