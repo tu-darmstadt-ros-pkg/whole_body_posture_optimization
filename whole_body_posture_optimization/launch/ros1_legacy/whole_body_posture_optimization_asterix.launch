@@ -4,7 +4,7 @@
   <!-- Load robot description -->
   <param name="robot_description" command="$(find xacro)/xacro $(find asterix_description)/urdf/asterix_ugv.urdf.xacro" />
   <param name="robot_description_semantic" textfile="$(find asterix_moveit_config)/config/asterix_ugv.srdf" />
-  
+
   <node pkg="whole_body_posture_optimization" type="whole_body_posture_optimization_node" name="whole_body_posture_optimization_node" output="screen" clear_params="true" ><!--launch-prefix="gdb -args"-->
     <!-- load scenario -->
     <rosparam subst_value="true" ns="sdf_map">
@@ -29,12 +29,12 @@
     <param name="path_step" value="0.02"/>-->
 
     <param name="trajectory_statistics_save_folder" value="$(find whole_body_planning_plotting_utils)/data/trajectory_plan"/>
-    
+
     <!-- posture optimization lib parameters -->
     <param name="stepping" value="false"/>
     <param name="stepping_start" value="0"/>
-    <rosparam file="$(find whole_body_posture_optimization)/config/opt_asterix.yaml" command="load" />  
-    
+    <rosparam file="$(find whole_body_posture_optimization)/config/opt_asterix.yaml" command="load" />
+
     <!-- pose predictor parameters -->
     <param name="pose_predictor" value="sdf_contact_estimation::SDFContactEstimation"/>
 <!--     <param name="pose_predictor" value="hector_heightmap_pose_prediction::HeightmapPosePredictor"/> -->

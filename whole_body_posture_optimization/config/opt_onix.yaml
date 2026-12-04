@@ -1,20 +1,20 @@
 default_joint_state:
-    joint1: 0.0
-    joint2: 0.7
-    joint3: 0.0
-    joint4: 2.09
-    joint5: 0.0
-    joint6: 0.0
-    grasp_left: 0.0
-    grasp_right: 0.0
-    fl_sprocket_axle: 0.0
-    fr_sprocket_axle: 0.0
-    rr_sprocket_axle: 0.0
-    rl_sprocket_axle: 0.0
-    fl_flipper_joint: 0.0
-    fr_flipper_joint: 0.0
-    rl_flipper_joint: 0.0
-    rr_flipper_joint: 0.0
+  joint1: 0.0
+  joint2: 0.7
+  joint3: 0.0
+  joint4: 2.09
+  joint5: 0.0
+  joint6: 0.0
+  grasp_left: 0.0
+  grasp_right: 0.0
+  fl_sprocket_axle: 0.0
+  fr_sprocket_axle: 0.0
+  rr_sprocket_axle: 0.0
+  rl_sprocket_axle: 0.0
+  fl_flipper_joint: 0.0
+  fr_flipper_joint: 0.0
+  rl_flipper_joint: 0.0
+  rr_flipper_joint: 0.0
 
 optimization_type: split
 collision_group: arm
@@ -64,10 +64,10 @@ flipper_optimization:
     maxeval: 10
 
   joints:
-    - fl_flipper_joint
-    - fr_flipper_joint
-    - rl_flipper_joint
-    - rr_flipper_joint
+  - fl_flipper_joint
+  - fr_flipper_joint
+  - rl_flipper_joint
+  - rr_flipper_joint
 
   cost_parameters:
     verbose: false
@@ -93,7 +93,7 @@ flipper_optimization:
     pose_x_sigma: 0.03
     risk_level: 0.8 # 0-1, 0 (high risk, mean), 1 (safe, maximum)
     #regularization_weight: 0.0
-  
+
 arm_optimization:
   enabled: false
   solver:
@@ -118,22 +118,19 @@ arm_optimization:
     xtol_rel: 0.005
   joints:
     #- joint1 # first yaw
-    - joint2 # first pitch
-    - joint3 # second pitch
-    - joint4 # third pitch
+  - joint2   # first pitch
+  - joint3   # second pitch
+  - joint4   # third pitch
     #- joint5 # second yaw
     #- joint6 # last roll joint
   environment_collision_default_padding: 0.15
-  environment_collision_padding: {
-  }
+  environment_collision_padding: {}
   self_collision_default_padding: 0.05
-  self_collision_padding: {
-  }
+  self_collision_padding: {}
   self_collision_tsdf_default_padding: 0.005
-  self_collision_tsdf_padding: {
-  }
+  self_collision_tsdf_padding: {}
   self_collision_tsdf_truncation_distance: 0.4
-  
+
   cost_parameters:
     function_scale: 1
     exp_parameters_a: 14.0
@@ -145,24 +142,23 @@ arm_optimization:
   # moveable, but static regarding arm optimization
   # i.e. flipper links
   semi_static_link_names:
-    - fl_track
-    - fr_track
-    - rl_track
-    - rr_track
-    
+  - fl_track
+  - fr_track
+  - rl_track
+  - rr_track
+
   static_link_names:
-    - base_link
-    - body
-    - left_idler
-    - left_sprocket
-    - right_idler
-    - right_sprocket_axle
-    - left_track
-    - right_track
+  - base_link
+  - body
+  - left_idler
+  - left_sprocket
+  - right_idler
+  - right_sprocket_axle
+  - left_track
+  - right_track
 
 
-  
+
 ## Debug
 posture_optimization_debug: false
 pose_predictor/debug: false
-

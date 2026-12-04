@@ -88,10 +88,10 @@
         algorithm: LN_SBPLX
         maxeval: 40
       joints:
-        - flipper_fl_joint
-        - flipper_fr_joint
-        - flipper_bl_joint
-        - flipper_br_joint
+      - flipper_fl_joint
+      - flipper_fr_joint
+      - flipper_bl_joint
+      - flipper_br_joint
       # The left-right partner of each joint, for symmetry_weight
       mirrored_joints: [flipper_fr_joint, flipper_fl_joint, flipper_br_joint, flipper_bl_joint]
       cost_parameters:

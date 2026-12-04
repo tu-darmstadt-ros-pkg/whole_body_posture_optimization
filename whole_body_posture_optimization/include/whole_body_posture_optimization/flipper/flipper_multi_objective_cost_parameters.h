@@ -3,9 +3,11 @@
 
 #include <whole_body_posture_optimization/optimization_parameters_base.h>
 
-namespace whole_body_posture_optimization {
+namespace whole_body_posture_optimization
+{
 
-class FlipperMultiObjectiveCostParameters : public OptimizationParametersBase {
+class FlipperMultiObjectiveCostParameters : public OptimizationParametersBase
+{
 public:
   FlipperMultiObjectiveCostParameters();
   double support_area_weight;
@@ -31,13 +33,13 @@ public:
   double max_position_deviation;
   double transition_weight;
   double symmetry_weight;
+
 protected:
-  bool loadParametersFromNamespaceImpl(const rclcpp::Node::SharedPtr& node) override;
+  bool loadParametersFromNamespaceImpl( const rclcpp::Node::SharedPtr &node ) override;
+
 private:
 };
 
-}
+} // namespace whole_body_posture_optimization
 
-
-
-#endif  // WHOLE_BODY_POSTURE_OPTIMIZATION_FLIPPER_MULTI_OBJECTIVE_COST_PARAMETERS_H
+#endif // WHOLE_BODY_POSTURE_OPTIMIZATION_FLIPPER_MULTI_OBJECTIVE_COST_PARAMETERS_H

@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<launch> 
+<launch>
   <node name="esdf_server" pkg="voxblox_ros" type="esdf_server" output="screen" clear_params="true" respawn="true">
     <rosparam file="$(find whole_body_planning_server)/config/esdf_server_common.yaml" command="load" />
 

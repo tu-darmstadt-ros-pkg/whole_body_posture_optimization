@@ -54,33 +54,26 @@ arm_optimization:
     xtol_rel: 0.005
   joints:
     #- arm_joint_0
-    - arm_joint_1 # first pitch
-    - arm_joint_2 # second pitch
+  - arm_joint_1   # first pitch
+  - arm_joint_2   # second pitch
     #- arm_joint_3 # middle roll joint
-    - arm_joint_4 # third pitch
+  - arm_joint_4   # third pitch
     #- arm_joint_5 # last roll joint
 
   # Environment collision
   environment_collision_default_padding: 0.15
-  environment_collision_padding: {
-    arm_link_5: 0.3, # additional padding to cover fingers
-  }
+  environment_collision_padding: {arm_link_5: 0.3}
   # Self collision
   self_collision_default_padding: 0.05
-  self_collision_padding: {
-    arm_link_5: 0.3
-  }
+  self_collision_padding: {arm_link_5: 0.3}
   self_collision_allowed_links:
-    - link1: 'arm_link_1'
-      link2: 'arm_link_3'
+  - link1: arm_link_1
+    link2: arm_link_3
   # Self collision (TSDF)
   self_collision_tsdf_default_padding: 0.005
-  self_collision_tsdf_padding: {
-    arm_link_5: 0.3,
-    arm_link_2: 0.03
-  }
+  self_collision_tsdf_padding: {arm_link_5: 0.3, arm_link_2: 0.03}
   self_collision_tsdf_truncation_distance: 0.4
-  self_collision_tsdf_allowed_links: ["arm_link_0"]
+  self_collision_tsdf_allowed_links: [arm_link_0]
 
   cost_parameters:
     function_scale: 1
@@ -93,22 +86,22 @@ arm_optimization:
   # moveable, but static regarding arm optimization
   # i.e. flipper links
   semi_static_link_names:
-    - flipper_front_left_link
-    - flipper_front_right_link
-    - flipper_back_left_link
-    - flipper_back_right_link
+  - flipper_front_left_link
+  - flipper_front_right_link
+  - flipper_back_left_link
+  - flipper_back_right_link
 
   # Used to calculate the self-collision tsdf
   static_link_names:
-    - spin_lidar_laser_frame
-    - spin_lidar_mount_link
-    - back_rgbd_cam_link
+  - spin_lidar_laser_frame
+  - spin_lidar_mount_link
+  - back_rgbd_cam_link
     #- front_rgbd_cam_link
-    - navigation_module_link
+  - navigation_module_link
     #- manipulator_base_link
     #- chassis_link
-    - autonomy_box_link
-    - camera360_center_link
+  - autonomy_box_link
+  - camera360_center_link
 
 flipper_optimization:
   custom_solver:
@@ -150,8 +143,8 @@ flipper_optimization:
     #xtol_rel: 1e-3
 
   joints:
-    - flipper_front_joint
-    - flipper_back_joint
+  - flipper_front_joint
+  - flipper_back_joint
 
   cost_parameters:
     verbose: false
@@ -181,4 +174,3 @@ flipper_optimization:
 ## Debug
 posture_optimization_debug: false
 contact_estimation/debug: false
-

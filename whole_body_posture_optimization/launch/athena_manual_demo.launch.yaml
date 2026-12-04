@@ -15,7 +15,7 @@ launch:
     default: 'true'
 - arg:
     name: scenario
-    default: 'step'
+    default: step
     description: sdf_contact_estimation test scenario used as terrain
 
   # Robot description

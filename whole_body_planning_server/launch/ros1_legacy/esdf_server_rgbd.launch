@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<launch> 
+<launch>
   <arg name="update_rate" default="1"/>
 
   <node name="esdf_server" pkg="voxblox_ros" type="esdf_server" output="screen" clear_params="true" respawn="true">

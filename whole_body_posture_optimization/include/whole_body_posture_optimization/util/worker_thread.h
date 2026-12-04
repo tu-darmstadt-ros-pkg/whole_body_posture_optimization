@@ -1,22 +1,25 @@
 #ifndef WHOLE_BODY_POSTURE_OPTIMIZATION_WORKER_THREAD_H
 #define WHOLE_BODY_POSTURE_OPTIMIZATION_WORKER_THREAD_H
 
-#include <iostream>
-#include <thread>
-#include <queue>
-#include <mutex>
-#include <condition_variable>
 #include <atomic>
+#include <condition_variable>
 #include <functional>
+#include <iostream>
+#include <mutex>
+#include <queue>
+#include <thread>
 
-namespace whole_body_posture_optimization {
+namespace whole_body_posture_optimization
+{
 
-class WorkerThread {
+class WorkerThread
+{
 public:
   WorkerThread();
   ~WorkerThread();
 
-  void addTask(const std::function<void()>& task);
+  void addTask( const std::function<void()> &task );
+
 private:
   void run();
 
@@ -27,6 +30,6 @@ private:
   std::atomic<bool> stop_;
 };
 
-}  // namespace whole_body_posture_optimization
+} // namespace whole_body_posture_optimization
 
-#endif  // WHOLE_BODY_POSTURE_OPTIMIZATION_WORKER_THREAD_H
+#endif // WHOLE_BODY_POSTURE_OPTIMIZATION_WORKER_THREAD_H

@@ -1,33 +1,32 @@
-<?xml version="1.0"?>
+<?xml version='1.0' encoding='UTF-8'?>
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
 <package format="3">
   <name>whole_body_planning_server</name>
   <version>2.0.0</version>
   <description>The whole_body_planning_server package</description>
-
   <maintainer email="oehler@sim.tu-darmstadt.de">Martin Oehler</maintainer>
-  <author email="oehler@sim.tu-darmstadt.de">Martin Oehler</author>
-
   <license>BSD</license>
+  <author email="oehler@sim.tu-darmstadt.de">Martin Oehler</author>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
 
+  <depend>control_msgs</depend>
+  <depend>geometry_msgs</depend>
+  <depend>moveit_core</depend>
+  <depend>moveit_msgs</depend>
+  <depend>nav2_msgs</depend>
+  <depend>nav_msgs</depend>
   <depend>rclcpp</depend>
   <depend>rclcpp_action</depend>
-  <depend>whole_body_posture_optimization</depend>
-  <depend>tf2_ros</depend>
-  <depend>tf2_eigen</depend>
-  <depend>voxblox_ros</depend>
-  <depend>voxblox_msgs</depend>
-  <depend>nav_msgs</depend>
-  <depend>nav2_msgs</depend>
-  <exec_depend>moveit_planners_ompl</exec_depend>
-  <depend>moveit_msgs</depend>
-  <depend>moveit_core</depend>
-  <depend>control_msgs</depend>
   <depend>sensor_msgs</depend>
   <depend>std_msgs</depend>
-  <depend>geometry_msgs</depend>
+  <depend>tf2_eigen</depend>
+  <depend>tf2_ros</depend>
+  <depend>voxblox_msgs</depend>
+  <depend>voxblox_ros</depend>
+  <depend>whole_body_posture_optimization</depend>
+
+  <exec_depend>moveit_planners_ompl</exec_depend>
 
   <export>
     <build_type>ament_cmake</build_type>

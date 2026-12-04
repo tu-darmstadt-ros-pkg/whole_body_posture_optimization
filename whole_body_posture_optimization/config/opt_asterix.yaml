@@ -60,8 +60,8 @@
         maxeval: 10
 
       joints:
-        - flipper_front_joint
-        - flipper_back_joint
+      - flipper_front_joint
+      - flipper_back_joint
 
       cost_parameters:
         verbose: false
@@ -99,11 +99,11 @@
         #xtol_abs: 0.001
         xtol_rel: 0.005
       joints:
-        - arm_joint_0
-        - arm_joint_1 # first pitch
-        - arm_joint_2 # second pitch
+      - arm_joint_0
+      - arm_joint_1   # first pitch
+      - arm_joint_2   # second pitch
         #- arm_joint_3 # middle roll joint
-        - arm_joint_4 # third pitch
+      - arm_joint_4   # third pitch
         #- arm_joint_5 # last roll joint
       environment_collision_default_padding: 0.15
       environment_collision_padding:
@@ -129,25 +129,25 @@
       # moveable, but static regarding arm optimization
       # i.e. flipper links
       semi_static_link_names:
-        - flipper_front_left_link
-        - flipper_front_right_link
-        - flipper_back_left_link
-        - flipper_back_right_link
+      - flipper_front_left_link
+      - flipper_front_right_link
+      - flipper_back_left_link
+      - flipper_back_right_link
 
       static_link_names:
-        - spin_lidar_laser_frame
-        - front_rgbd_cam_link
-        - back_rgbd_cam_link
+      - spin_lidar_laser_frame
+      - front_rgbd_cam_link
+      - back_rgbd_cam_link
         #- chassis_link
-        - autonomy_box_link
-        - camera360_center_link
-        - main_track_left_link
-        - main_track_right_link
-        - sensor_head_mount_link
-        - sensor_head_pitch_link
-        - sensor_head_rgbd_cam_link
-        - sensor_head_yaw_link
-        - tracker_link
+      - autonomy_box_link
+      - camera360_center_link
+      - main_track_left_link
+      - main_track_right_link
+      - sensor_head_mount_link
+      - sensor_head_pitch_link
+      - sensor_head_rgbd_cam_link
+      - sensor_head_yaw_link
+      - tracker_link
 
     ## Debug
     posture_optimization_debug: false
